@@ -109,7 +109,8 @@ test("resolves ambiguous counties by state, keeps cross-state qualifiers, and pr
   const d = await start(page);
   await ask(page, "Which county has higher rent, Potter or Randall?");
   await expect(d.getByRole("combobox", { name: "County 1", exact: true })).toHaveValue("");
-  expect(asked).toHaveLength(0);
+  await expect(d.getByRole("region", { name: "Randall County, TX" })).toContainText("$1,210");
+  expect(asked).toEqual(["/v1/counties/texas/randall/atlas/housing"]);
   await ask(page, "Pennsylvania");
   await expect(d.getByRole("region", { name: "Potter County, PA" })).toContainText("Suppressed");
   await expect(d.getByRole("region", { name: "Randall County, TX" })).toContainText("Margin of error ±$30");
@@ -134,7 +135,7 @@ test("County edition pickers and city follow-ups carry the correct county and ye
   await economy(page);
   const d = await start(page, "/texas/potter");
   await d.getByRole("button", { name: "Compare counties", exact: true }).click();
-  await expect(d.getByRole("combobox", { name: "County 1", exact: true })).toHaveValue("48375");
+  await expect(d.getByRole("button", { name: "Change place 1 · Potter County, TX" })).toBeVisible();
   await d.getByRole("combobox", { name: "County 2", exact: true }).selectOption("48381");
   await d.getByRole("combobox", { name: "Measure", exact: true }).selectOption("gdp");
   await expect(d.getByText(/direct difference is unavailable/)).toBeVisible();
@@ -144,7 +145,7 @@ test("County edition pickers and city follow-ups carry the correct county and ye
   await expect(d.getByText(/higher published figure by \$800,000/)).toBeVisible();
   await ask(page, "What was GDP in Randall County, Texas in 2020?");
   await ask(page, "Compare that with Potter County, Texas");
-  await expect(d.getByRole("combobox", { name: "County 1", exact: true })).toHaveValue("48381");
+  await expect(d.getByRole("button", { name: "Change place 1 · Randall County, TX" })).toBeVisible();
   await expect(d.getByText(/higher published figure by \$800,000/)).toBeVisible();
   await ask(page, "Compare GDP in Potter, Randall and King counties in Texas");
   await expect(d.getByRole("region", { name: "King County, TX" })).toContainText("$3M");
@@ -153,6 +154,7 @@ test("County edition pickers and city follow-ups carry the correct county and ye
   await ask(page, "Add Lubbock County, Texas");
   await expect(d.getByRole("region", { name: "Lubbock County, TX" })).toContainText("$2M");
   await expect(d.getByRole("combobox", { name: "Year", exact: true })).toHaveValue("2020");
+  await d.getByRole("button", { name: "Change place 2 · Randall County, TX" }).click();
   await d.getByRole("button", { name: "Remove place 2", exact: true }).click();
   await expect(d.getByRole("region", { name: "Randall County, TX" })).toHaveCount(0);
   await expect(d.getByRole("region", { name: "King County, TX" })).toBeVisible();
@@ -325,4 +327,58 @@ test("removing a shared county name needs its state and leaves the other selecti
   await ask(page, "Remove Washington County, UT");
   await expect(d.locator(".fetch-measure section")).toHaveCount(2);
   await expect(d.getByRole("region", { name: "Washington County, OR" })).toBeVisible();
+});
+
+test("spoken lists fetch every named county without asking the reader to select it", async ({ page }) => {
+  await economy(page);
+  const d = await start(page);
+  const queries = [
+    "Between Randall, Potter, and Lubbock counties in Texas who has the highest GDP or etc.",
+    "Which of these Texas counties has the highest GDP: Randall, Potter, or Lubbock?",
+    "What's Randall County in Texas's GDP compared to Potter and Lubbock counties in Texas?",
+    "Compare GDP of Randall, Potter, and Lubbock, all in Texas",
+  ];
+  for (const question of queries) {
+    await ask(page, question);
+    for (const name of ["Randall", "Potter", "Lubbock"])
+      await expect(d.getByRole("region", { name: name + " County, TX" })).toContainText("BEA via FRED");
+    await expect(d.locator(".fetch-state-pickers select")).toHaveCount(0);
+    await expect(d.locator(".fetch-measure section")).toHaveCount(3);
+  }
+  await ask(page, "And in 2020?");
+  await expect(d.getByText(/Highest published figure: Randall County, TX.*Lubbock County, TX/)).toBeVisible();
+});
+
+test("compared-to keeps separate states and accepts a missing measure or county name in chat", async ({ page }) => {
+  await economy(page);
+  const d = await start(page, "/texas/potter");
+  await ask(page, "Randall County in Texas compared to Washington County in Oregon and Potter County in Texas");
+  await expect(d.getByText(/What would you like to compare/)).toBeVisible();
+  await expect(d.locator(".fetch-state-pickers select")).toHaveCount(0);
+  await ask(page, "GDP in 2020");
+  for (const name of ["Randall County, TX", "Washington County, OR", "Potter County, TX"])
+    await expect(d.getByRole("region", { name })).toBeVisible();
+  await ask(page, "Compare GDP of Randall County, TX, Missingplace County, TX, and Lubbock County, TX in 2020");
+  await expect(d.getByRole("region", { name: "Randall County, TX" })).toContainText("$2M");
+  await expect(d.getByRole("combobox", { name: "County 2", exact: true })).toBeVisible();
+  await ask(page, "Potter County in Texas");
+  await expect(d.getByRole("region", { name: "Potter County, TX" })).toContainText("$1.2M");
+  await expect(d.locator(".fetch-state-pickers select")).toHaveCount(0);
+});
+
+test("a reader can give the other counties in the same question or in a reply", async ({ page }) => {
+  await economy(page);
+  const d = await start(page);
+  await ask(page, "How does Potter County, TX compare to these three other counties in Texas: Randall, Lubbock and King by GDP?");
+  await expect(d.locator(".fetch-measure section")).toHaveCount(4);
+  await expect(d.getByRole("region", { name: "Potter County, TX" })).toContainText("$4M");
+  await ask(page, "Potter County, Texas compared to three other counties for GDP");
+  await expect(d.getByRole("region", { name: "Potter County, TX" })).toContainText("$4M");
+  await ask(page, "Randall, Lubbock and King counties in Texas");
+  for (const name of ["Potter", "Randall", "Lubbock", "King"])
+    await expect(d.getByRole("region", { name: name + " County, TX" })).toContainText("BEA via FRED");
+  await expect(d.locator(".fetch-state-pickers select")).toHaveCount(0);
+  await ask(page, "Which has the highest GDP between Orange, Washington, and Franklin counties in Florida?");
+  for (const name of ["Orange", "Washington", "Franklin"])
+    await expect(d.getByRole("region", { name: name + " County, FL" })).toBeVisible();
 });

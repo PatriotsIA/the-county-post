@@ -205,27 +205,16 @@ function CountyFigures({
   const years = [...new Set([...(year ? [year] : []), ...series.flatMap((s) => s?.years || [])])]
     .sort()
     .reverse();
-  const summary = ready && complete && groupSummary(rows, places, query.rank);
+  const summary = ready && complete && places.length >= 2 && groupSummary(rows, places, query.rank);
   return (
     <section className="fetch-measure">
-      {!query.trend && !!years.length && (
-        <label>
-          Year
-          <select value={year || ""} onChange={(e) => setYear(e.target.value || undefined)}>
-            <option value="">Latest available</option>
-            {years.map((y) => (
-              <option key={y}>{y}</option>
-            ))}
-          </select>
-        </label>
-      )}
       <h4>
         {measure.label}
         {year && ` · ${year}`}
       </h4>
       {query.trend && ready && (
         <>
-          {complete && series.every((s) => s != null) && trendSummary(places, series, query.trend)}
+          {complete && places.length >= 2 && series.every((s) => s != null) && trendSummary(places, series, query.trend)}
           <button onClick={showLatest}>
             Compare latest {measure.key === "median-gross-rent" ? "rents" : "figures"}
           </button>
@@ -295,6 +284,17 @@ function CountyFigures({
           </section>
         );
       })}
+      {!query.trend && !!years.length && (
+        <label>
+          Year
+          <select value={year || ""} onChange={(e) => setYear(e.target.value || undefined)}>
+            <option value="">Latest available</option>
+            {years.map((y) => (
+              <option key={y}>{y}</option>
+            ))}
+          </select>
+        </label>
+      )}
     </section>
   );
 }
@@ -323,7 +323,11 @@ export function FetchCountyComparison({
   );
   const selected = useMemo(() => new Set(places.map(placeKey)), [places]);
   const unresolved = query.slots.some((s) => !s.county && !s.statewide);
-  const [editing, setEditing] = useState<number>();
+  const [editing, setEditing] = useState<CountySlot>();
+  const editField = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (editing) editField.current?.focus();
+  }, [editing]);
   const mixed = query.slots.some((s) => s.statewide);
   const referenceState = query.slots[0]?.state;
   function change(i: number, slot: CountySlot) {
@@ -334,7 +338,7 @@ export function FetchCountyComparison({
       <h3>{mixed ? "Compare states and counties" : "Compare counties"}</h3>
       {query.guidance && <p>{query.guidance}</p>}
       {unresolved && (
-        <p>Choose a state and county for each place, then choose a measure. You can add more places below.</p>
+        <p>For each missing place, type its name and state or use the choices below.</p>
       )}
       {query.criteria && !unresolved && places.length >= 2 && (
         <>
@@ -379,7 +383,7 @@ export function FetchCountyComparison({
           )}
         </div>
       )}
-      {!query.criteria && query.measure && places.length >= 2 && (
+      {!query.criteria && query.measure && places.length > 0 && (
         <CountyFigures
           key={query.measure.key}
           places={places}
@@ -391,30 +395,23 @@ export function FetchCountyComparison({
           finish={finish}
         />
       )}
+      {!query.measure && !query.guidance && !unresolved && (
+        <p>What would you like to compare? Type a measure such as GDP, rent, or population, or choose one below.</p>
+      )}
       <div className="fetch-state-pickers" aria-live="off">
         {query.slots.map((s, i) =>
-          query.slots.length > 8 && editing !== i && (s.county || s.statewide) ? (
-            <button key={i} onClick={() => setEditing(i)}>
+          editing !== s && (s.county || s.statewide) ? (
+            <button key={i} aria-label={"Change place " + (i + 1) + " · " + label((s.county || s.statewide)!)}
+              onClick={() => setEditing(s)}>
               Edit {label((s.county || s.statewide)!)}
             </button>
           ) : (
             <div key={i}>
-              {(s.county || s.statewide) && (
-                <button
-                  aria-label={"Change place " + (i + 1) + " · " + label((s.county || s.statewide)!)}
-                  onClick={() => {
-                    setEditing(i);
-                    document.getElementById("fetch-state-slot-" + i)?.focus();
-                  }}
-                >
-                  Change place
-                </button>
-              )}
               {s.name && !s.county && !s.statewide && <p>Which place did you mean by “{s.name}”?</p>}
               <label>
                 State {i + 1}
                 <select
-                  id={"fetch-state-slot-" + i}
+                  ref={editing === s ? editField : undefined}
                   value={s.state?.slug || ""}
                   onChange={(e) => change(i, { state: getStateBySlug(e.target.value) })}
                 >
@@ -458,6 +455,7 @@ export function FetchCountyComparison({
                   ))}
                 </select>
               </label>
+              {editing === s && <button onClick={() => setEditing(undefined)}>Done editing</button>}
               {query.slots.length > 2 && (
                 <button
                   aria-label={"Remove place " + (i + 1)}

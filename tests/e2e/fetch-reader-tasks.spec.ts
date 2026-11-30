@@ -257,7 +257,7 @@ test("a two-city rent question keeps the second city's county while narrowing Am
   await expect(
     d.getByText(/Amarillo, TX covers Potter County and Randall County.*Lubbock, TX covers Lubbock County/),
   ).toBeVisible();
-  await expect(d.getByRole("combobox", { name: "County 2" })).toHaveValue("48303");
+  await expect(d.getByRole("button", { name: "Change place 2 · Lubbock County, TX" })).toBeVisible();
   await expect(d.getByRole("combobox", { name: "County 1" }).locator("option")).toHaveCount(3);
 });
 
@@ -428,7 +428,7 @@ test("a housing comparison keeps the other cities while clarifying an ambiguous 
       /Reno, TX covers Lamar County.*Amarillo, TX covers Potter County and Randall County.*Lubbock, TX covers Lubbock County/,
     ),
   ).toBeVisible();
-  await expect(d.getByRole("combobox", { name: "County 3", exact: true })).toHaveValue("48303");
+  await expect(d.getByRole("button", { name: "Change place 3 · Lubbock County, TX" })).toBeVisible();
   await ask(page, "Compare median rent in Portland OR and Seattle WA and Denver CO");
   await expect(
     d.getByText(/Portland, OR covers .*Seattle, WA covers King County.*Denver, CO covers Denver County/),
@@ -737,10 +737,10 @@ test("everyday news terms retrieve the published story and preserve the county w
 test("place correction keeps the other selections and the requested year", async ({ page }) => {
   const d = await open(page);
   await ask(page, "Compare rent in Potter County, Texas and Randall County, Texas in 2020");
-  await expect(d.getByRole("combobox", { name: "County 1", exact: true })).toHaveValue("48375");
+  await expect(d.getByRole("button", { name: "Change place 1 · Potter County, TX" })).toBeVisible();
   await ask(page, "No, I meant Potter County in Pennsylvania");
-  await expect(d.getByRole("combobox", { name: "County 1", exact: true })).toHaveValue("42105");
-  await expect(d.getByRole("combobox", { name: "County 2", exact: true })).toHaveValue("48381");
+  await expect(d.getByRole("button", { name: "Change place 1 · Potter County, PA" })).toBeVisible();
+  await expect(d.getByRole("button", { name: "Change place 2 · Randall County, TX" })).toBeVisible();
   await expect(d.getByRole("heading", { name: /Median monthly gross rent.*2020/ })).toBeVisible();
   await d.getByRole("button", { name: /Change place 1/ }).click();
   await expect(d.getByRole("combobox", { name: "State 1", exact: true })).toBeFocused();
