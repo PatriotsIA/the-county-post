@@ -28,7 +28,7 @@ export const countyMeasures: Measure[] = [
   {
     key: "gdp",
     label: "GDP in current dollars",
-    pattern: /\bgdp\b|gross domestic product/i,
+    pattern: /\bgdps?\b|gross domestic products?/i,
     series: "gross-domestic-product",
   },
   {
@@ -182,7 +182,7 @@ const cityJurisdictions = new RegExp(
     ")\\b",
   "gi",
 );
-const asksComparison = /\b(?:compar(?:e|ing|ison)|versus|vs|difference between)\b/i;
+const asksComparison = /\b(?:compar(?:ed?|ing|ison)|versus|vs|rank(?:ing)?|difference between)\b/i;
 const changeQuestion =
   /\b(?:growth|change(?:d)? (?:since|from|over|faster)|going (?:up|down)|ris(?:ing|en)|grew|grown|growing|increas(?:ed|ing)|declin(?:ed|ing)|falling|fell|dropp(?:ed|ing))\b/i;
 const asksRelative =
@@ -210,7 +210,52 @@ function standaloneState(part: string) {
 
 const countyGroup = /\b(?:all (?:the )?counties|every county) (?:in|of)\s+/i;
 
-function listSlots(text: string, home?: CountySite, region?: StateSite): CountySlot[] {
+function comparisonListContext(text: string) {
+  // Interpret the measure, rank and year from the full question, but keep a
+  // trailing question (“..., who has more people?”) out of the place list.
+  const leading = /^in\b/i.test(text) && text.slice(2).match(stateSuffix);
+  let statedRegion = leading ? getExactSearchState(leading[1]) : undefined;
+  if (leading) text = text.slice(2 + leading[0].length).replace(/^[,\s]+/, "");
+  const trailingQuestion = /(?:,\s*|\s+)(?:who|which(?: (?:one|county|place))?|where) (?:has|had|is|was|earns?)\b/i.exec(text);
+  if (trailingQuestion && /[,;&]|\b(?:and|or|versus|vs)\b/i.test(text.slice(0, trailingQuestion.index))) {
+    const tail = text.slice(trailingQuestion.index + trailingQuestion[0].length);
+    if (!/\b(?:than|among|between|compared?|versus|across|counties|county)\b/i.test(tail)) {
+      const qualifier = [...tail.matchAll(stateName)].find(m => /\bin\s+$/i.test(tail.slice(0, m.index)));
+      if (qualifier) statedRegion = getExactSearchState(qualifier[0]);
+      text = text.slice(0, trailingQuestion.index);
+    }
+  }
+  // A heading or postscript can supply one state for an entire list.
+  const heading = text.match(/^([^:]+):\s*(.+)$/);
+  const headingState = heading && [...heading[1].matchAll(stateName)].find(match => {
+    const before = heading[1].slice(0, match.index);
+    const after = heading[1].slice(match.index + match[0].length);
+    return /\bcounties (?:in|of)\s+$/i.test(before) || /^\s+counties\b/i.test(after);
+  });
+  const prefixState = headingState && getExactSearchState(headingState[0]);
+  if (heading) {
+    const introduction = /\b(?:compared? (?:to|with)|with|against|versus)\s+(?:(?:these|the|following|other|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+)*counties\b/i.exec(heading[1]);
+    if (introduction) text = heading[1].slice(0, introduction.index) + " and " + heading[2];
+    else if (prefixState || (!countyWord.test(heading[1]) && countyMeasures.some(m => m.pattern.test(heading[1]))))
+      text = heading[2];
+  }
+  const trailingState = /,?\s+(?:all|both) in\b/i.exec(text);
+  const suffix = trailingState && text.slice(trailingState.index + trailingState[0].length).match(stateSuffix);
+  const listState = suffix && getExactSearchState(suffix[1]);
+  if (trailingState && listState) {
+    const end = trailingState.index + trailingState[0].length + suffix[0].length;
+    text = text.slice(0, trailingState.index) + text.slice(end);
+  }
+  return { text, listRegion: listState || prefixState || statedRegion };
+}
+
+function listSlots(question: string, home?: CountySite, region?: StateSite): CountySlot[] {
+  const { text, listRegion } = comparisonListContext(question);
+  const pluralStates = new Set([...text.matchAll(/\b(?:counties|parishes|boroughs)\b/gi)].flatMap(m => {
+    const suffix = text.slice(m.index + m[0].length).match(stateSuffix);
+    return suffix ? [getExactSearchState(suffix[1])] : [];
+  }));
+  const groupQualifier = pluralStates.size === 1 ? [...pluralStates][0] : undefined;
   const parts: string[] = [];
   const compounds = [...text.matchAll(compoundNames)];
   let start = 0;
@@ -226,6 +271,8 @@ function listSlots(text: string, home?: CountySite, region?: StateSite): CountyS
         suffix &&
         (county || /\b(?:county|counties|parish|borough)$/i.test(part)) &&
         !county?.state &&
+        !(groupQualifier && !countyWord.test(part) &&
+          aliases.get(normalize(suffix[1]))?.some(c => c.state === groupQualifier)) &&
         !countyGroup.test(part) &&
         (!standaloneState(part) || (/District of Columbia$/i.test(part) && /^,\s*DC$/i.test(suffix[0]))) &&
         !/^\s+(?:county|counties|parish|borough)\b/i.test(text.slice(split.index + suffix[0].length))
@@ -239,6 +286,10 @@ function listSlots(text: string, home?: CountySite, region?: StateSite): CountyS
   if (last) parts.push(last);
   const parsed = parts.map((raw) => {
     const part = raw.replace(/[?!.]+$/, "").trim();
+    if (/^(?:by|for|on)\s/i.test(part) && countyMeasures.some(m => m.pattern.test(part)) && !countyWord.test(part))
+      return {};
+    if (/^(?:(?:two|three|four|five|six|seven|eight|nine|ten|\d+) )?(?:other|more) counties\b/i.test(part))
+      return { unnamed: true };
     const group = countyGroup.exec(part);
     if (group) {
       const rest = part.slice(group.index + group[0].length);
@@ -261,7 +312,7 @@ function listSlots(text: string, home?: CountySite, region?: StateSite): CountyS
       }
     }
     const statewide = !ref?.state && standaloneState(part);
-    if (statewide) return { statewide };
+    if (statewide) return { statewide, ref };
     if (ref) return { ref, name: part.slice(ref.start, "end" in ref ? ref.end : undefined) };
     // Keep a named but unmatched list member available for correction.
     if (
@@ -275,8 +326,6 @@ function listSlots(text: string, home?: CountySite, region?: StateSite): CountyS
       return { name: part };
     return {};
   });
-  const prefix = text.match(/\bcounties (?:in|of) ([\p{L} ]+?)\s*:/iu);
-  const prefixState = prefix ? getExactSearchState(prefix[1]) : undefined;
   const qualifiers = new Set(parsed.flatMap((p) => p.ref?.state || []));
   const shared = qualifiers.size === 1 ? [...qualifiers][0] : undefined;
   // A trailing “counties in Texas” qualifies the preceding names in that group.
@@ -284,7 +333,7 @@ function listSlots(text: string, home?: CountySite, region?: StateSite): CountyS
   let group: StateSite | undefined;
   for (let i = parsed.length - 1; i >= 0; i--) {
     const p = parsed[i];
-    if (p.ref?.state || p.statewide)
+    if (p.ref?.state || (p.statewide && !p.ref))
       group = /\b(?:counties|parishes|boroughs)\b/i.test(parts[i]) ? p.ref?.state : undefined;
     groupRegions[i] = group;
   }
@@ -294,10 +343,14 @@ function listSlots(text: string, home?: CountySite, region?: StateSite): CountyS
     expandingStates = !!groupState;
     if (groupState)
       return getCountiesForState(groupState.slug).map((county) => ({ county, state: groupState }));
-    if (p.statewide) return [{ state: p.statewide, statewide: p.statewide }];
-    if (!p.ref) return p.name ? [{ name: p.name, state: p.state || groupRegions[i] || region }] : [];
-    const hint = [prefixState, shared, region].find((s) => s && p.ref!.matches.some((c) => c.state === s));
-    return [{ ...resolveSlot(p.ref, groupRegions[i] || hint), name: p.name }];
+    // Washington can be a state or a county in a list such as “Washington and Orange counties in Florida”.
+    const countyRegion = groupRegions[i] || listRegion;
+    if (p.statewide && !p.ref?.matches.some(c => c.state === countyRegion))
+      return [{ state: p.statewide, statewide: p.statewide }];
+    if (p.unnamed) return [{ state: countyRegion || shared || region }];
+    if (!p.ref) return p.name ? [{ name: p.name, state: p.state || countyRegion || region }] : [];
+    const hint = [shared, region].find((s) => s && p.ref!.matches.some((c) => c.state === s));
+    return [{ ...resolveSlot(p.ref, countyRegion || hint), name: p.name }];
   });
 }
 
@@ -444,8 +497,9 @@ export function countyComparisonQuestion(
       added = uniqueSlots([...prior.slots, ...extra]);
   }
   const hasCounty = countyWord.test(text) || (text.match(cityJurisdictions)?.length || 0) >= 2;
+  const shorthand = requested.length > 0 && (asksRelative.test(text) || /\ball in\b/i.test(text));
   const potentialList =
-    (hasCounty || asksComparison.test(text)) &&
+    (hasCounty || asksComparison.test(text) || shorthand) &&
     (asksComparison.test(text) || requested.length || asksRelative.test(text))
       ? listSlots(text, home, region)
       : [];
@@ -460,7 +514,7 @@ export function countyComparisonQuestion(
         /\b(?:and|or|than|between|against)\b|[,;].*[,;]/i.test(text)) &&
       !/\baccording to\b/i.test(text) &&
       (hasCounty ||
-        (potentialList.length >= 3 && potentialList.every((s) => s.county || s.candidates?.length))) &&
+        ((potentialList.length >= 3 || shorthand) && potentialList.every((s) => s.county || s.candidates?.length))) &&
       !/(?:how many|number of|more|fewer) counties|county counts?/i.test(text)) ||
     (hasCounty &&
       (asksComparison.test(text) ||
@@ -471,26 +525,37 @@ export function countyComparisonQuestion(
       !/county counts?|(?:how many|number of|more|fewer) counties/i.test(text));
   if (!isNew && !added && !rank) {
     if (!prior) return;
-    const stateReply = getExactSearchState(text.replace(/[?!.]+$/, ""));
+    const reply = text.trim().replace(/[?!.]+$/, "");
+    const allIn = /^(?:they(?:’re|'re| are) )?(?:both|all)(?: (?:are )?in)? (.+)$/i.exec(reply);
+    const stateReply = getExactSearchState(allIn?.[1] || reply);
+    const pending = prior.slots.filter(s => !s.county && !s.statewide);
     if (stateReply) {
-      const unresolved = prior.slots.filter(
-        (s) => !s.county && s.candidates?.some((c) => c.state.slug === stateReply.slug),
-      );
-      if (unresolved.length === 1)
+      const matches = pending.filter(s => s.candidates?.some(c => c.state === stateReply));
+      if (matches.length === 1 || (allIn && matches.length)) {
         return {
-          ...prior,
-          slots: prior.slots.map((s) =>
-            s === unresolved[0] ? resolveSlot({ matches: s.candidates!, state: stateReply }) : s,
-          ),
+          ...prior, guidance: undefined,
+          slots: prior.slots.map(s => matches.includes(s) ? resolveSlot({ matches: s.candidates!, state: stateReply }) : s),
         };
-      if (unresolved.length > 1)
-        return {
-          ...prior,
-          guidance:
-            "Several places could be in " +
-            stateReply.name +
-            ". Choose the matching county for each name below.",
-        };
+      }
+      if (matches.length > 1)
+        return { ...prior, guidance: "Which county is in " + stateReply.name + "? Type its name and state, or say “all in " + stateReply.name + "”." };
+    }
+    if (pending.length === 1 && !pending[0].name && /[,;&]|\b(?:and|or)\b/i.test(reply)
+      && !requested.length && !asksComparison.test(reply)) {
+      const names = listSlots(reply, home, pending[0].state || region);
+      if (names.length >= 2 && names.every(s => s.county || s.candidates?.length))
+        return { ...prior, guidance: undefined, slots: uniqueSlots(prior.slots.flatMap(s => s === pending[0] ? names : [s])) };
+    }
+    if (pending.length) {
+      const ref = countyReference(reply, "either");
+      if (ref && "end" in ref && ref.start === 0 && ref.end === reply.length) {
+        const replacement = resolveSlot(ref, pending.length === 1 ? pending[0].state : undefined);
+        const county = replacement.county;
+        const matches = county && pending.filter(s => s.candidates?.includes(county));
+        const target = matches?.length === 1 ? matches[0] : pending.length === 1 ? pending[0] : undefined;
+        if (county && target && !prior.slots.some(s => s.county === county))
+          return { ...prior, guidance: undefined, slots: prior.slots.map(s => s === target ? replacement : s) };
+      }
     }
     let remainder = text.replace(
       /^(?:which (?:one|county) (?:has|is) (?:the )?(?:higher|lower|larger|smaller) )/i,
