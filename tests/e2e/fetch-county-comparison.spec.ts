@@ -448,4 +448,7 @@ test("a short confirmation uses only the active offer, then source questions ret
   await d.getByRole("button", {name:"Show the figures again"}).click();
   await expect(d.getByText(/Randall County, TX has the higher published figure/)).toBeVisible();
   await expect(d.getByText("Help with these figures", {exact:true})).toBeFocused();
+  await ask(page, "Okay");
+  await expect(d.getByText(/You can ask for another measure/)).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
 });

@@ -86,3 +86,19 @@ The broader Chromium site run passed 232 of 236 checks on its first attempt. The
 ## Checks to repeat with readers
 
 Ask a first-time reader on a phone to find rent for three counties, switch to a year with data, and open one result. Observe whether they can describe the year and recognize the highlighted figure. Have a screen-reader user try the same sequence and listen for the selected county, measure and source. For school and meeting questions, check whether readers understand what an empty feed means and can find the appropriate authority.
+
+## Follow-up usability session
+
+A second pilot used a 390-pixel-wide Chromium viewport. It exercised 43 reader turns across 17 conversations. On the earlier preview, “Where did those numbers come from?” searched national news, “Yes please” lost the offered measure, and “Okay” after a suggested rent year navigated to Wagoner County, Oklahoma, the county containing the town of Okay.
+
+| Reader task | Result on the revised local build using published records |
+| --- | --- |
+| Compare broadband availability, then say “Yes please” | Uses the offered internet-subscription measure for Potter, Randall and Lubbock. Asking for sources lists each county’s survey and period. |
+| Ask for 2020 rent, then accept the suggested year with “Okay” | Shows the common 2024 figures for the same three counties. |
+| Ask “What does margin of error mean?” after comparing rent | Explains the ± sign and shows the actual ranges. Potter’s $1,022 ±$28 spans $994 to $1,050. Randall’s $1,170 ±$34 spans $1,136 to $1,204. |
+| Ask for the population source for Texas and Oklahoma, then add Kansas | Shows the Census population estimates and date, then adds Kansas to the original comparison. |
+| Compare “rent and income,” then ask for sources | Returns median monthly gross rent and median household income for each county. The source view preserves separate records and dates for both measures. State comparisons identify each Census table. |
+| Ask for “income per person” | Uses the per capita personal income series. Potter’s figure was $59,196 in 2024 and Randall’s was $63,345. |
+| Say “No thanks” to an alternative, then ask for population | Preserves the two selected counties and compares their populations. |
+
+The help menu offers the same follow-up questions by touch or keyboard. Source selection and returning to the figures preserve keyboard focus. Survey ranges use each record’s published margin of error. Source links and dates remain subject to availability in the underlying county record.
