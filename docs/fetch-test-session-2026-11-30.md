@@ -176,3 +176,25 @@ The new destination checks start in the Ohio edition at a 320-pixel viewport. Th
 A delayed-record test switches between two county pages while the second county’s economic response is pending. It checks that the previous county’s values disappear and that the selected years receive focus and the highlight when the correct record arrives. A separate browser check reloads a single-year link, confirms the historical value is still visible and checks the ordinary page without reporting-year parameters.
 
 Hosted preview build 10 (913f934) passed the 14-turn ranked navigation session and the previous 93 reader turns. The same-name county, single-year bookmark and saved-chat destination checks also passed. Reopening a saved Ohio chat from Louisiana focused the original Potter County GDP observations of $9.1B in 2020 and $11.4B in 2024. The final release run passed all 204 tests across Chromium, Firefox and mobile WebKit with retries disabled. All 177 geography checks passed using controlled responses across 3,143 county and 51 state-level editions. Physical phone and human screen-reader acceptance remain open.
+
+## December 1 short replies to county choices
+
+On team-preview build 10, the Ohio edition correctly compared Washington County, Oregon and Washington County, Texas in 2020 and 2023. After “Open Washington County,” the reply “Texas” opened the state front page. “The second one” started a news search. A fully qualified county command worked.
+
+The reader checks below use a 320-pixel viewport. Each successful economic destination is checked against the county’s own API response for both years. The checks also verify the county URL, selected measure, keyboard focus and return to the original comparison.
+
+| County choices | Reader replies or actions | Expected destination |
+| --- | --- | --- |
+| Washington County in Oregon and Texas | “Texas,” “TX please,” “the second one” | Washington County, TX. GDP was $1.9B in 2020 and $3.1B in 2023. |
+| Same two Washington counties | “The one in Oregon” | Washington County, OR. GDP was $50.3B and $60.6B. |
+| Orange County in California and Florida | “Option 2” | Orange County, FL. GDP was $101.2B and $151.1B. |
+| Same two Orange counties | Try Alaska, try option 3, then activate the first button by keyboard | Both invalid answers keep the choices open. The button opens California’s $268.8B and $333.1B observations. |
+| Jefferson County in Kentucky and Alabama | “The Alabama one” and “1st” in separate chats | The Alabama reply opens $48.6B and $62.9B. The first choice opens Kentucky’s $59.8B and $76.2B. |
+| Saved Washington County choice | Reopen from Louisiana and reply “TX” | Both original Texas GDP observations receive focus. |
+| New question during a choice | Ask for Potter County, Texas weather | The weather answer opens in chat and the county choices disappear. |
+
+A controlled tie test gives the second and third comparison results the same GDP growth rate. The two offered buttons are numbered 1 and 2. “The second one” opens the third county in the original comparison. Asking for sources instead dismisses the choices and keeps both years.
+
+Hosted preview build 11 (64b569d) passed all ten reader scenarios above and the previous 107 reader turns. At widths of 320, 390 and 800 pixels, both choice buttons fit the viewport and measured 44 pixels high. Tab moved focus from the first to the second choice. Enter opened the selected county and focused the requested GDP observations. The release suite passed all 210 checks across Chromium, Firefox and mobile WebKit with retries disabled. All 177 geography checks passed using controlled responses across 3,143 county editions and 51 state-level editions.
+
+One earlier development run timed out waiting for Fetch to reopen on the national edition after a county desk visit. The complete development rerun passed all 118 checks, and that same visit test passed on all three release browsers. Physical phone and human screen-reader acceptance remain open.
