@@ -118,3 +118,5 @@ Build 6 passed a 20-turn replay of the housing, navigation, weather, market and 
 | Open the source explanation on a 320 by 500 pixel screen. | The source heading became visible and received keyboard focus. Closing it returned focus to the answer. Source links and keyboard controls also passed at widths of 320, 390 and 800 pixels. |
 
 The geography suite passed all 177 checks using controlled responses. It exercised every one of the 3,143 county editions and the 51 state-level editions. The hosted data checks above independently sampled real records. A separate saved-chat check caught a refresh losing the single-answer source panel. The regression test opens a saved GDP answer, requests an update and checks that its original source, county and year are still displayed.
+
+Build 7 (88fa0cf) passed the same 63 hosted reader-turn checks. Reopening from the Ohio edition restored the sorted Texas comparison. Refreshing the saved Potter County source answer also restored its source panel and original measure. All 186 release checks passed in Chromium, Firefox and mobile WebKit with retries disabled.
