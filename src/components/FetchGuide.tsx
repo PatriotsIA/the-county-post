@@ -427,7 +427,7 @@ export default function FetchGuide({
       const lookup = { ...view.lookup };
       beginTurn();
       setLastQuestion("Check for updates · " + lookup.question);
-      setView({ mode: "answer", lookup });
+      setView({ mode: "answer", lookup, recordDetails: view.mode === "answer" && view.recordDetails });
       navigationRequest.current = undefined;
       refreshRequest.current = { lookup, filters: activeFilters.current?.filters || {} };
     } else if (view.mode === "welcome") ask(previous.question);
