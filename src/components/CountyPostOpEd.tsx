@@ -36,7 +36,7 @@ export function CountyPostOpEdPage({ article }: { article: CountyPostOpEd }) {
     <div className="layout-grid">
       <Seo
         title={article.title}
-        description={article.deck}
+        description={article.deck || article.title}
         policy="editorial"
         type="article"
         publishedTime={article.publishedAt}
@@ -44,9 +44,10 @@ export function CountyPostOpEdPage({ article }: { article: CountyPostOpEd }) {
           newsArticleLd({
             path: article.path,
             headline: article.title,
-            description: article.deck,
+            description: article.deck || article.title,
             publishedAt: article.publishedAt,
-            authorName: article.authorName ?? article.byline.replace(/^By\s+/, "").replace(/,\s*The County Post$/, ""),
+            authorName: article.authorName ?? (article.submittedBy ? undefined : article.byline.replace(/^By\s+/, "").replace(/,\s*The County Post$/, "")),
+            contributorName: article.submittedBy,
             section: article.category,
             body: article.paragraphs.map(plainText).join("\n\n"),
           }),
@@ -61,7 +62,7 @@ export function CountyPostOpEdPage({ article }: { article: CountyPostOpEd }) {
         <header className="editorial-op-ed-header">
           <p className="kicker">{article.category}</p>
           <h1>{article.title}</h1>
-          <p className="editorial-op-ed-deck">{article.deck}</p>
+          {article.deck && <p className="editorial-op-ed-deck">{article.deck}</p>}
           <p className="editorial-op-ed-byline">{article.byline}</p>
           {article.authorLink && (
             <Link className="button-link editorial-op-ed-author-link" to={article.authorLink.path}>

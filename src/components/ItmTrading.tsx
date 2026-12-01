@@ -59,7 +59,7 @@ export function ItmTrading() {
             <article className="card itm-op-ed">
               <p className="itm-small"><time dateTime={article.publishedAt}>{opEdDate.format(new Date(article.publishedAt))}</time></p>
               <h3><Link to={article.path}>{article.title}</Link></h3>
-              <p>{article.deck}</p>
+              {article.deck && <p>{article.deck}</p>}
             </article>
           </li>
         ))}

@@ -233,7 +233,7 @@ test("keeps /gop first and the newest submission second on national, state, and 
     const secondStory = section.locator(".feed-card:not(.feed-ad-card)").nth(1);
     await expect(secondStory.locator(".feed-title")).toHaveText("This billionaire bought Nvidia in anticipation of Jensen Huang’s return — and warns the S&P 500 could fall by a third");
     await expect(secondStory.locator(".feed-title")).toHaveAttribute("href", "/op-eds/jim-mellon-nvidia-sp-500");
-    await expect(secondStory.locator(".feed-publisher")).toHaveText("ITM Trading · via MarketWatch");
+    await expect(secondStory.locator(".feed-publisher")).toHaveText("ITM Trading");
     const thirdStory = section.locator(".feed-card:not(.feed-ad-card)").nth(2);
     await expect(thirdStory.locator(".feed-title")).toHaveText("We All Lost Something When Fiona the Hippo Died");
     await expect(thirdStory.locator(".feed-title")).toHaveAttribute("href", "/op-eds/we-all-lost-something-when-fiona-the-hippo-died");

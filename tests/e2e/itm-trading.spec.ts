@@ -280,7 +280,7 @@ test("Stan's op-ed section contains only his articles, newest first, on desktop 
     await expect(page).toHaveURL(new RegExp(`${paths[index]}$`));
     await expect(page.getByRole("heading", { level: 1, name: titles[index], exact: true })).toBeVisible();
     await expect(page.locator(".editorial-op-ed-byline")).toHaveText(index === 0
-      ? "Submitted by Stan Roberts, ITM Trading · Reporting by Jules Rimmer, MarketWatch"
+      ? "Submitted by Stan Roberts, ITM Trading"
       : "By Stan Roberts, ITM Trading");
   }
 });

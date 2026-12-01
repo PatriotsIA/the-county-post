@@ -370,7 +370,8 @@ export function newsArticleLd(options: {
   headline: string;
   description: string;
   publishedAt: string;
-  authorName: string;
+  authorName?: string;
+  contributorName?: string;
   section?: string;
   body?: string;
 }): Json {
@@ -383,7 +384,8 @@ export function newsArticleLd(options: {
     description: options.description,
     datePublished: options.publishedAt,
     dateModified: options.publishedAt,
-    author: { "@type": "Person", name: options.authorName },
+    ...(options.authorName && { author: { "@type": "Person", name: options.authorName } }),
+    ...(options.contributorName && { contributor: { "@type": "Person", name: options.contributorName } }),
     publisher: publisherRef,
     image: [absoluteUrl(site.ogImage)],
     inLanguage: "en-US",
