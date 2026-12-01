@@ -1,3 +1,5 @@
+import { economicFollowup } from "./fetch-economic-answer";
+import { asksForGDPPerPerson } from "./fetch-survey-measures";
 import { countyJurisdictionNames } from "../data/county-geography";
 import type { AnswerRequest } from "./fetch-content";
 import { getExactSearchState } from "../data/place-search";
@@ -38,6 +40,10 @@ export function lookupFollowup(text: string, prior: AnswerRequest) {
     .trim()
     .replace(/[?.!]+$/, "")
     .trim();
+  if (prior.kind === "gdp" && !asksForGDPPerPerson(prior.question)) {
+    const question = economicFollowup(reply, prior.question);
+    if (question) return { question };
+  }
   const stripped = reply.replace(
     /^(?:(?:and\s+)?(?:what about|how about)|and|same (?:thing|question)(?: but)?)\s+/i,
     "",

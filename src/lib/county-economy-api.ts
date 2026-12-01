@@ -70,11 +70,11 @@ export function economicObservation(metric: CountyEconomicMetric, year?: string)
   return point && Number.isFinite(point.value) ? point : undefined;
 }
 
-export function formatMetricValue(metric: CountyEconomicMetric) {
+export function formatMetricValue(metric: CountyEconomicMetric, observationValue = metric.latest.value) {
   if (metric.valueKind === "percent") {
-    return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(metric.latest.value)}%`;
+    return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(observationValue)}%`;
   }
-  const value = metric.valueKind === "currency-thousands" ? metric.latest.value * 1_000 : metric.latest.value;
+  const value = metric.valueKind === "currency-thousands" ? observationValue * 1_000 : observationValue;
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",

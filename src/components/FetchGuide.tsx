@@ -1632,6 +1632,7 @@ export default function FetchGuide({
             {(open || keepResults) && view.mode === "answer" && (
               <FetchAnswer
                 visible={open}
+                onShowYears={() => ask("What years do you have?")}
                 recordDetails={view.recordDetails}
                 onRecordDetails={["data", "gdp", "quotes", "weather"].includes(view.lookup.kind)
                   ? () => ask(view.recordDetails ? "Back to the answer" : "Where did that number come from?") : undefined}

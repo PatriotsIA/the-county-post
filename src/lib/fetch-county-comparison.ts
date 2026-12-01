@@ -528,6 +528,9 @@ export function countyComparisonQuestion(
     (asksComparison.test(text) || requested.length || asksRelative.test(text))
       ? listSlots(text, home, region)
       : [];
+  // A single county with two economic reporting years is a time comparison.
+  if (years.length >= 2 && requested.some(m => "series" in m) && potentialList.length === 1 && potentialList[0].county &&
+      !/\b(?:other|more) count(?:y|ies)\b/i.test(text)) return;
   const namedList =
     potentialList.length >= 2 && potentialList.every((s) => s.county || s.statewide || s.candidates?.length);
   const isNew =
