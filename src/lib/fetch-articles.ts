@@ -100,6 +100,7 @@ function ranked(
       let score = !terms.length && localReports.has(item) ? 1 : 0;
       for (const term of terms) {
         const weight = Math.max(termWeight(term, title) * 2, termWeight(term, description));
+        if (!weight && (term === "schoolclosure" || term === "schoolboard")) return { item, score: 0, hits: -1 };
         if (weight) hits++;
         score += weight;
       }

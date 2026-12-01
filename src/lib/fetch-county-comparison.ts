@@ -1,3 +1,4 @@
+import { asksForGDPPerPerson, meanCommute, surveyMeasures, relatedSurveyMeasure, perPersonGDP, perPersonGDPMessage } from "./fetch-survey-measures";
 import { asksForLowerFigure, comparisonRank, placeCorrection, removalName } from "./fetch-comparison-followup";
 import { stateData, populationSource } from "./fetch-state-data";
 import { stateMeasures, type Comparison } from "./fetch-state-comparison";
@@ -25,10 +26,11 @@ type Measure = {
 
 export const countyMeasures: Measure[] = [
   ...countyCrimeMeasures,
+  ...surveyMeasures,
   {
     key: "gdp",
     label: "GDP in current dollars",
-    pattern: /\bgdps?\b|gross domestic products?/i,
+    pattern: /\b(?:total )?gdps?\b|gross domestic products?/i,
     series: "gross-domestic-product",
   },
   {
@@ -52,7 +54,7 @@ export const countyMeasures: Measure[] = [
   {
     key: "population",
     label: "Population",
-    pattern: /\bpopulations?|\b(?:more|fewer) (?:people|residents)\b/i,
+    pattern: /\bpopulations?|\b(?:more|fewer|most|fewest) (?:people|residents)\b/i,
     domain: "demographics",
   },
   {
@@ -88,6 +90,7 @@ export type CountyComparison = {
   trend?: { from?: string; to?: string };
   rank?: "low" | "high";
   guidance?: string;
+  alternative?: Measure;
 };
 
 const normalize = (s: string) =>
@@ -296,7 +299,10 @@ function listSlots(question: string, home?: CountySite, region?: StateSite): Cou
       const name = [...rest.matchAll(stateName)].find((m) => m.index === 0);
       if (name) return { countyGroup: getExactSearchState(name[0]) };
     }
-    const ref = countyReference(part, "either", home);
+    // "Person" in the metric "GDP per person" is not Person County, NC.
+    // Keep offsets intact so an actual county elsewhere in the clause is retained.
+    const placeText = part.replace(perPersonGDP, match => " ".repeat(match.length));
+    const ref = countyReference(placeText, "either", home);
     // An unknown county followed by its state still needs its own correction slot.
     const jurisdiction = /\b(?:county|parish|borough|municipality|census area)\b/i.exec(part);
     if (jurisdiction && (!ref || ref.start > jurisdiction.index) && jurisdiction.index > 0) {
@@ -457,8 +463,11 @@ export function countyComparisonQuestion(
       ? m.key === crime?.key
       : m.pattern.test(subject) && !(m.key === "gdp" && realGDP),
   );
+  const alternative = asksForGDPPerPerson(subject)
+    ? { key: realGDP ? "real-gdp" : "gdp", pattern: perPersonGDP, message: perPersonGDPMessage }
+    : relatedSurveyMeasure(subject);
   const than = text.match(/\bthan (.+?)(?=\s+(?:among|across|using|in (?:19|20)\d{2})\b|[?!]|$)/i);
-  if (than && requested.length > 1) {
+  if (than && !alternative && requested.length > 1) {
     const baseline = listSlots(than[1], home, region);
     const clauses = text.slice(0, than.index).split(/\band\b/i);
     const criteria = requested.map((measure) => {
@@ -497,7 +506,7 @@ export function countyComparisonQuestion(
       added = uniqueSlots([...prior.slots, ...extra]);
   }
   const hasCounty = countyWord.test(text) || (text.match(cityJurisdictions)?.length || 0) >= 2;
-  const shorthand = requested.length > 0 && (asksRelative.test(text) || /\ball in\b/i.test(text));
+  const shorthand = (!!alternative || requested.length > 0) && (asksRelative.test(text) || /\ball in\b/i.test(text));
   const potentialList =
     (hasCounty || asksComparison.test(text) || shorthand) &&
     (asksComparison.test(text) || requested.length || asksRelative.test(text))
@@ -557,23 +566,27 @@ export function countyComparisonQuestion(
           return { ...prior, guidance: undefined, slots: prior.slots.map(s => s === target ? replacement : s) };
       }
     }
-    let remainder = text.replace(
+    let remainder = text.replace(/^(?:(?:now|please) )?(?:compare|show(?: me)?|switch to|use)\s+/i, "").replace(
       /^(?:which (?:one|county) (?:has|is) (?:the )?(?:higher|lower|larger|smaller) )/i,
       "",
     );
+    if (alternative) remainder = remainder.replace(alternative.pattern, " ");
     for (const measure of requested) remainder = remainder.replace(measure.pattern, " ");
     remainder = remainder.replace(/\b(?:mean|average|growth)\b/gi, " ");
     remainder = remainder
       .replace(/\b(?:19|20)\d{2}\b/g, " ")
       .replace(/\b(?:and|what|how|about|in|for|the|year|instead|latest|figure|please)\b|[?.!,]/gi, " ")
       .trim();
-    if (remainder || (!requested.length && !years.length && !/\blatest\b/i.test(text))) return;
+    if (remainder || (!alternative && !requested.length && !years.length && !/\blatest\b/i.test(text))) return;
   }
   const base: CountyComparison =
     isNew && !added
       ? { slots: [{ state: home?.state || edition }, { state: home?.state || edition }] }
       : { ...prior! };
-  base.guidance = undefined;
+  if (!base.alternative || alternative || requested.length) {
+    base.guidance = undefined;
+    base.alternative = undefined;
+  }
   base.rank = rank || (asksForLowerFigure(text) ? "low" : undefined);
   if (added) base.slots = added;
   else if (carried && fromAnswer) {
@@ -593,9 +606,12 @@ export function countyComparisonQuestion(
       base.slots[0] = { county: home, state: home.state };
     }
   }
-  if (
-    /\b(?:mean|averag(?:e|es)|per capita gdp|gdp per (?:person|capita))\b/i.test(text)
-  ) {
+  if (alternative) {
+    base.measure = undefined;
+    base.criteria = undefined;
+    base.guidance = alternative.message;
+    base.alternative = countyMeasures.find(m => m.key === alternative.key);
+  } else if (/\b(?:mean|averag(?:e|es))\b/i.test(text.replace(meanCommute, ""))) {
     base.measure = undefined;
     base.guidance = "Choose one of the listed measures to compare these places.";
   } else if (requested.length) {
@@ -635,7 +651,7 @@ export type CountyFigure = {
   note?: string;
   source?: string;
   url?: string;
-  kind?: "currency" | "number" | "percent";
+  kind?: "currency" | "number" | "percent" | "duration";
   unit?: string;
   margin?: number;
   coverage?: number;
@@ -715,7 +731,7 @@ export async function countySeries(
         .filter(Boolean)
         .join(" · ");
       const kind =
-        m.valueKind === "currency" || m.valueKind === "number" || m.valueKind === "percent"
+        m.valueKind === "currency" || m.valueKind === "number" || m.valueKind === "percent" || m.valueKind === "duration"
           ? m.valueKind
           : undefined;
       return {

@@ -1,3 +1,5 @@
+import { asksForGDPPerPerson, perPersonGDPMessage } from "../lib/fetch-survey-measures";
+import { schoolClosure } from "../lib/fetch-text-match";
 import { dateInputValue, changesWindow } from "../lib/fetch-visits";
 import { FetchMarketQuotes } from "./FetchMarketQuotes";
 import { useEffect, useRef, useState } from "react";
@@ -63,6 +65,8 @@ async function readArticles(
       options,
     );
   const lines: string[] = [];
+  if (schoolClosure.test(question))
+    lines.push("Fetch can find published reports about school closures. Check your school district’s current announcements to confirm whether your school is open.");
   if (period && (articles.length || !partial)) {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (older || !articles.length)
@@ -318,12 +322,13 @@ async function readAnswer(
     return lookupContent({ kind, question, county, state, atlasChoice }, signal);
   if (!county) throw new Error("County required");
   if (kind === "gdp") {
+    if (asksForGDPPerPerson(question)) return { outcome: "clarification", lines: [perPersonGDPMessage, "Ask for total GDP to see the county figure."] };
     const data = await fetchCountyEconomicData(county.state.slug, county.slug, signal);
     if (data.county?.fips !== county.fips) throw new Error("County mismatch");
     const real = /\breal\b|inflation.adjusted|chained dollars/i.test(question);
     const key = /unemployment/i.test(question)
       ? "unemployment-rate"
-      : /per.capita|per person/i.test(question)
+      : /per.capita|per person/i.test(question) && /income/i.test(question)
         ? "per-capita-personal-income"
         : /household income/i.test(question)
           ? "median-household-income"

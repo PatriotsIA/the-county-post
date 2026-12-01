@@ -547,11 +547,18 @@ export default function FetchGuide({
     setView({ mode: "story", lookup, stories, action, story, choices });
   }
 
+  const focusStory = useRef(false);
+  useLayoutEffect(() => {
+    if (focusStory.current && view.mode === "story")
+      panel.current?.querySelector<HTMLElement>(".fetch-story-heading")?.focus();
+    focusStory.current = false;
+  }, [view]);
+
   function chooseStory(lookup: AnswerRequest, stories: ContentLink[], action: StoryAction, story?: ContentLink) {
     beginTurn();
     setLastQuestion(story?.title || "Choose a story");
+    focusStory.current = true;
     respondToStory(lookup, stories, action, story);
-    requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>(".fetch-story-heading")?.focus());
   }
 
   function close() {
@@ -816,6 +823,11 @@ export default function FetchGuide({
     setThinking(false);
     beginTurn();
     setLastQuestion(original);
+    if (/^(?:(?:how (?:do|can) I|where can I|please) )?(?:(?:see|find|open|show(?: me)?) )?(?:my |the )?(?:past|previous|saved|old) (?:chats|conversations)[?.! ]*$/i.test(question)) {
+      setQuery("");
+      showHistory();
+      return;
+    }
     const namedTour = question.match(/^(?:please )?(?:learn how to use|how (?:do I|can I|to) use|help me use) (Fetch|(?:the )?County Post)[?!. ]*$/i);
     if (namedTour) {
       setQuery("");
@@ -1108,6 +1120,11 @@ export default function FetchGuide({
         : view.mode === "answer" && shown.current?.lookup === view.lookup
           ? shown.current
           : null;
+    if (context?.lookup.kind === "articles" && !context.stories.length &&
+        storyReference(question, [])?.positional) {
+      setView({ mode: "message", text: "The previous search returned no stories to open or identify. Try another subject or ask for local headlines." });
+      return;
+    }
     if (context?.stories.length) {
       const choices = view.mode === "story" && !view.story ? view.choices : undefined;
       const match = storyReference(

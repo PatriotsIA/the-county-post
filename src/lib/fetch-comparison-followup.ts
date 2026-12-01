@@ -1,4 +1,5 @@
 export function asksForLowerFigure(text: string) {
+  if (/\b(?:cheaper|cheapest|fewest|lowest|smallest|lower|smaller)(?=\s*[,?!]|$|\s+(?:in|among|between|than|for)\b)/i.test(text)) return true;
   return /\b(?:has|had|is|was|are|were|with|the)\s+(?:(?:a|the)\s+)?(?:lowest|lower|smallest|smaller|fewest|fewer|least|cheapest|cheaper)\b/i.test(
     text,
   );
@@ -13,6 +14,7 @@ export function comparisonRank(text: string, measures: readonly { pattern: RegEx
     );
   if (!lead) return;
   rest = rest.slice(lead[0].length);
+  if (/^(?:most|fewest|fewer)$/.test(lead[1])) rest = rest.replace(/^ (?:people|residents)\b/, " ");
   for (const measure of measures) rest = rest.replace(measure.pattern, " ");
   rest = rest.replace(/\b(?:in|for) (?:19|20)\d{2}\b|\b(?:value|figure|one|please)\b|[?.!,]/g, "").trim();
   if (!rest) return asksForLowerFigure(lead[0]) ? "low" : "high";

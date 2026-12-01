@@ -10,7 +10,7 @@ export const stateMeasures = [
     key: "population",
     label: "Population",
     pattern:
-      /\b(population|populations|populous|residents|more people|fewer people|(?:people|folks) (?:live|reside)|pop growth)\b/i,
+      /\b(population|populations|populous|residents|(?:more|fewer|most|fewest) people|(?:people|folks) (?:live|reside)|pop growth)\b/i,
   },
   {
     key: "counties",
