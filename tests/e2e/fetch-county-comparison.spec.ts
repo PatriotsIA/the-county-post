@@ -678,7 +678,7 @@ test("opening a trend leader keeps tied or incomplete results in the chat", asyn
   await expect(d.getByText(/Potter County and Randall County tied for the largest decline/)).toBeVisible();
   await ask(page, "Open the winner");
   await expect(d.getByText(/These places tie.*Potter County, TX, Randall County, TX/)).toBeVisible();
-  await ask(page, "Open Randall County, Texas");
+  await ask(page, "Open Randall County in Texas");
   await expect(page).toHaveURL(/\/texas\/randall\/economic-data\?/);
   await expect(page.getByRole("region", {name:"Selected reporting years for GDP"})).toBeFocused();
   await page.getByRole("button", {name:"Back to my results"}).click();

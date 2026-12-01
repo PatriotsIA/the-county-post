@@ -244,7 +244,7 @@ export function namesCounty(text: string, county: CountySite) {
   return [county.name, ...countyJurisdictionNames(county), county.slug, "FIPS " + county.fips].some((name) =>
     [
       name,
-      ...[county.state.name, county.state.abbr].flatMap((state) => [name + " " + state, state + " " + name]),
+      ...[county.state.name, county.state.abbr].flatMap((state) => [name + " " + state, name + " in " + state, state + " " + name]),
     ].some((alias) => normalizePlace(alias) === place),
   );
 }
