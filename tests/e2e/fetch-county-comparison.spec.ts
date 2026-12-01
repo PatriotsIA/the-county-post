@@ -399,6 +399,9 @@ test("a named comparison offers the published alternative and keeps the readerâ€
   await ask(page, "What's GDP per person in Potter County, Texas?");
   await expect(d.getByText(/no GDP-per-person series/)).toBeVisible();
   await expect(d.getByRole("region", { name: "Potter County, TX" })).toBeVisible();
+  await ask(page, "What is the GDP of Potter County, Texas per capita?");
+  await expect(d.getByText(/no GDP-per-person series/)).toBeVisible();
+  await expect(d.getByText(/per capita personal income/i)).toHaveCount(0);
 });
 
 test("a broadband question offers internet subscriptions and compares only after acceptance", async ({ page }) => {

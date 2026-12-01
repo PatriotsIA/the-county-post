@@ -55,6 +55,8 @@ for (const history of [true, false]) {
       }
       await d.getByRole("button", { name: "Compare latest rents" }).click();
       await expect(d.getByText(/higher published figure by \$100/)).toBeVisible();
+      await ask(page, "Where is rent cheaper, Potter County in Texas or Randall County in Texas?");
+      await expect(d.getByText("Potter County, TX has the lower published figure by $100.")).toBeVisible();
     },
   );
 }

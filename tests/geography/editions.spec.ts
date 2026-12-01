@@ -135,7 +135,9 @@ for (const state of states) {
             }, "expected weather for " + c.label);
           for (const { home, away } of pairs) {
             const previous = launcher();
-            history.replaceState(history.state, "", home.path);
+            // A router navigation gives its destination a new location key.
+            // Fetch uses that key to start a session for the new edition.
+            history.replaceState({ ...history.state, key: home.fips }, "", home.path);
             dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
             const open = await until(() => launcher() !== previous && launcher(), "missing county launcher");
             open.click();
