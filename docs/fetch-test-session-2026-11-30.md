@@ -138,3 +138,21 @@ The following build 8 results were checked against separate reads of the County 
 At 320 by 500 pixels, a browser check resumed a saved Texas comparison from the Louisiana edition, refreshed its two real GDP figures and selected 2024 with the keyboard. Opening the year list moved focus to the selector. Choosing a year returned focus to the answer heading.
 
 All 19 new economic reader turns and 63 existing reader turns passed on hosted build 8 (79f7c92). All 177 geography checks passed using controlled responses. The final cross-browser release run passed 191 of 192 checks on its first attempt. The mobile WebKit backup-and-restore case hit its 30-second deadline during the concurrent geography run and passed three consecutive isolated runs at the same timeout. Physical phone and human screen-reader acceptance remain open.
+
+## December 1 multi-county trend checks
+
+On build 8, asking for GDP in three Texas counties in 2020 and 2024 opened the measure picker. Asking which county grew faster after a latest-GDP comparison opened a news search. In a comparison that did return growth, asking for its sources showed the latest observations alone.
+
+The follow-up checks used the two reported values for each place to calculate changes independently. They also checked each county's source link for each year. The table shows 2020 to 2023. GDP and income columns use percentage growth. Unemployment uses the change in percentage points.
+
+| Measure | Places in display order | Change in the same order |
+| --- | --- | --- |
+| GDP in current dollars | Potter, Randall and Lubbock, TX | +20.25%, +31.45%, +25.82% |
+| Real GDP | Orleans Parish, LA, Wake, NC, and Fresno, CA | +8.02%, +21.20%, +7.71% |
+| Median household income | Orleans Parish, LA, Wake, NC, and Fresno, CA | +3.92%, +16.13%, +16.07% |
+| Per capita personal income | Potter, TX, Wake, NC, and Fresno, CA | +13.31%, +23.52%, +10.48% |
+| Unemployment rate | Potter, Randall and Lubbock, TX | −2.5, −1.5, −2.5 points |
+
+For 2020 to 2024, switching from percentage growth to dollars changed the GDP leader from Randall (+39.27%) to Potter (+$2.3B). At 320 by 500 pixels, a saved chat resumed from the Louisiana edition retained the Texas counties, both years and the dollar ranking. Asking for sources returned both reporting years. Switching to unemployment retained the places and dates and showed percentage points.
+
+Hosted team-preview build 9 (d021fea) passed the five comparisons above and all 93 reader turns, including 11 multi-county trend questions, 19 economic history questions and 63 existing usability and navigation checks. The development browser suite passed 114 checks. The release suite passed all 198 checks across Chromium, Firefox and mobile WebKit with retries disabled. All 177 geography checks passed with controlled responses across the 3,143 county and 51 state-level editions. Physical phone and human screen-reader acceptance remain open.
