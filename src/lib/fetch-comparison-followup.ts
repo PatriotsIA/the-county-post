@@ -1,3 +1,34 @@
+import { getExactSearchState } from "../data/place-search";
+import type { ComparisonPlace } from "./fetch-county-comparison";
+import { namesCounty } from "./fetch-guide";
+
+export type ResultChoices = { reason: "tie" | "name"; places: ComparisonPlace[] };
+
+export function matchesResultName(place: ComparisonPlace, name: string) {
+  return "fips" in place ? namesCounty(name, place) : getExactSearchState(name) === place;
+}
+
+// Short replies only select from the list in the active clarification.
+export function resultChoiceReply(text: string, choices: ResultChoices) {
+  const reply = text.trim().replace(/[.!?]+$/, "").replace(/[, ]+please$/i, "").trim();
+  const command = reply.replace(/^(?:please )?(?:open|take me to|go to|bring me to) /i, "");
+  const selection = command.replace(/^(?:option|choice|number)\s+#?/i, "").replace(/^#/, "");
+  if (/^0+$/.test(selection)) return [];
+  const ordinal = requestedResult("open " + selection);
+  if (typeof ordinal === "number") {
+    const place = choices.places.at(ordinal);
+    return place ? [place] : [];
+  }
+  const name = command.replace(/^(?:the (?:one|county|place) (?:in|from)|in)\s+/i, "").replace(/^the (.+) one$/i, "$1");
+  const state = getExactSearchState(name);
+  if (state) {
+    const matches = choices.places.filter(place => ("fips" in place ? place.state : place) === state);
+    if (matches.length || command === reply) return matches;
+  }
+  const matches = choices.places.filter(place => matchesResultName(place, name));
+  if (matches.length) return matches;
+}
+
 export function acceptsComparisonOffer(text: string) {
   return /^(?:(?:yes|yep|yeah|ok(?:ay)?|sure)(?:[, ]+(?:please|use (?:it|that)|go ahead))?|use (?:that|it)(?: instead)?|go ahead)[.!?]*$/i.test(text.trim());
 }

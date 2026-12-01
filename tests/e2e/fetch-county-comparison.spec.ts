@@ -695,3 +695,55 @@ test("opening a trend leader keeps tied or incomplete results in the chat", asyn
   await expect(page).toHaveURL(/\/texas\/lubbock\/economic-data\?/);
   await expect(selected.getByRole("listitem")).toHaveText(["1980 · No published figure","2024 · $99K"]);
 });
+
+test("tied choices have their own numbering, accept a short reply and clear on a new question", async ({page}) => {
+  await trendEconomy(page, {
+    potter:["48375",1000,1100], randall:["48381",2000,3000], lubbock:["48303",100,150],
+  });
+  const d = await start(page);
+  await ask(page, "Compare GDP in Potter, Randall and Lubbock counties in Texas in 2020 and 2024");
+  await ask(page, "Open the winner");
+  const choices = d.getByRole("group", {name:"Choose a comparison result"});
+  const buttons = choices.getByRole("button");
+  await expect(buttons).toHaveText(["1. Randall County, TX", "2. Lubbock County, TX"]);
+  await expect(buttons.first()).toBeFocused();
+  await ask(page, "Option 3");
+  await expect(d.getByText("That choice isn’t on the list.")).toBeVisible();
+  await ask(page, "Texas");
+  await expect(buttons).toHaveCount(2);
+  await ask(page, "the second one");
+  await expect(page).toHaveURL(/\/texas\/lubbock\/economic-data\?/);
+  await expect(page.getByRole("region", {name:"Selected reporting years for GDP"})).toBeFocused();
+  await page.getByRole("button", {name:"Back to my results"}).click();
+  await expect(choices).toHaveCount(0);
+  await ask(page, "Open the winner");
+  await expect(buttons).toHaveCount(2);
+  await ask(page, "Where did those figures come from?");
+  await expect(d.getByRole("region", {name:"Sources for GDP in current dollars in 2020"})).toBeVisible();
+  await expect(choices).toHaveCount(0);
+});
+
+test("same-name county choices accept a state reply from a saved conversation", async ({page}) => {
+  await page.route("**/v1/counties/*/washington/economic-data", route => {
+    const texas = new URL(route.request().url()).pathname.includes("/texas/");
+    return route.fulfill({json:{county:{fips:texas ? "48477" : "41067"},meta:{cacheTtlSeconds:60},metrics:[{
+      key:"gross-domestic-product", label:"GDP", source:"BEA", units:"Dollars", frequency:"Annual", valueKind:"currency",
+      latest:{date:"2024-01-01",value:texas ? 210 : 410}, observations:[{date:"2020-01-01",value:texas ? 200 : 400}],
+    }]}});
+  });
+  const d = await start(page);
+  await ask(page, "Compare GDP in Washington County, Oregon and Washington County, Texas in 2020 and 2024");
+  await expect(d.getByRole("region", {name:"Washington County, OR"})).toContainText("$400");
+  await ask(page, "Open Washington County");
+  const choices = d.getByRole("group", {name:"Choose a comparison result"});
+  await expect(choices.getByRole("button")).toHaveText(["1. Washington County, OR","2. Washington County, TX"]);
+  await d.getByRole("button", {name:"Past chats",exact:true}).click();
+  await d.getByRole("button", {name:"Save a backup"}).waitFor();
+  await start(page, "/ohio");
+  await d.getByRole("button", {name:"Continue last chat"}).click();
+  await ask(page, "TX please");
+  await expect(page).toHaveURL(/\/texas\/washington\/economic-data\?/);
+  const years = page.getByRole("region", {name:"Selected reporting years for GDP"});
+  await expect(years).toBeFocused();
+  await expect(years.getByRole("listitem")).toHaveText(["2020 · $200","2024 · $210"]);
+});

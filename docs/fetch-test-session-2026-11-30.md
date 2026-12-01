@@ -156,3 +156,23 @@ The follow-up checks used the two reported values for each place to calculate ch
 For 2020 to 2024, switching from percentage growth to dollars changed the GDP leader from Randall (+39.27%) to Potter (+$2.3B). At 320 by 500 pixels, a saved chat resumed from the Louisiana edition retained the Texas counties, both years and the dollar ranking. Asking for sources returned both reporting years. Switching to unemployment retained the places and dates and showed percentage points.
 
 Hosted team-preview build 9 (d021fea) passed the five comparisons above and all 93 reader turns, including 11 multi-county trend questions, 19 economic history questions and 63 existing usability and navigation checks. The development browser suite passed 114 checks. The release suite passed all 198 checks across Chromium, Firefox and mobile WebKit with retries disabled. All 177 geography checks passed with controlled responses across the 3,143 county and 51 state-level editions. Physical phone and human screen-reader acceptance remain open.
+
+## December 1 ranked destinations and historical figures
+
+In build 9, “Take me to the winner” after a three-county GDP comparison searched Winner, South Dakota. “Open the second result” stayed in the chat and asked for one reporting period. Both prompts used the national edition.
+
+The new destination checks start in the Ohio edition at a 320-pixel viewport. The expected leaders and values come from separate reads of the economic records for Potter, Randall and Lubbock counties. Each opening checks the destination county, series, selected years, values, keyboard focus and highlight. **Back to my results** returns to the displayed comparison.
+
+| Reader action | Expected result for 2020 to 2023 |
+| --- | --- |
+| Rank the three Texas counties by GDP growth, then open the second result | Lubbock opens with GDP of $15.1B and $19B. |
+| Ask for the winner by percentage growth | Randall opens with $4.4B and $5.8B, an increase of 31.45%. |
+| Switch to dollars and open the winning county, then ask for the fastest-growing one | Lubbock leads in dollars. Randall leads in percentage growth. |
+| Ask for the smallest dollar increase and open the winner | Randall opens with the same two GDP observations. |
+| Compare unemployment declines and open the winner | Potter and Lubbock tie. Choosing Lubbock opens its 5.9% and 3.4% observations. |
+| Request an unavailable starting year, then open the winner | Fetch keeps the available figures in chat and explains why it cannot select a leader. |
+| Compare Washington County in Oregon and Texas, then say “Open Washington County” | Fetch offers both places. “Open Washington County in Texas” opens the Texas observations. |
+
+A delayed-record test switches between two county pages while the second county’s economic response is pending. It checks that the previous county’s values disappear and that the selected years receive focus and the highlight when the correct record arrives. A separate browser check reloads a single-year link, confirms the historical value is still visible and checks the ordinary page without reporting-year parameters.
+
+Hosted preview build 10 (913f934) passed the 14-turn ranked navigation session and the previous 93 reader turns. The same-name county, single-year bookmark and saved-chat destination checks also passed. Reopening a saved Ohio chat from Louisiana focused the original Potter County GDP observations of $9.1B in 2020 and $11.4B in 2024. The final release run passed all 204 tests across Chromium, Firefox and mobile WebKit with retries disabled. All 177 geography checks passed using controlled responses across 3,143 county and 51 state-level editions. Physical phone and human screen-reader acceptance remain open.
