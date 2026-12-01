@@ -139,3 +139,12 @@
   padding: 10px 0;
   min-height: 44px;
 }
+
+@media (max-width: 720px) and (max-height: 600px) {
+  .fetch-panel { max-height: 100dvh; }
+  .fetch-inner { max-height: calc(100dvh - 6px - env(safe-area-inset-bottom)); }
+  .fetch-header { padding: 4px 12px; gap: 8px; }
+  .fetch-header h2 { font-size: 24px; }
+  .fetch-chat-tools { column-gap: 8px; row-gap: 0; padding-inline: 12px; }
+  .fetch-chat-tools small { max-width: 10ch; }
+}

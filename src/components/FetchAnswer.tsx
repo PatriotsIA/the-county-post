@@ -2,7 +2,7 @@ import { asksForGDPPerPerson, perPersonGDPMessage } from "../lib/fetch-survey-me
 import { schoolClosure } from "../lib/fetch-text-match";
 import { dateInputValue, changesWindow } from "../lib/fetch-visits";
 import { FetchMarketQuotes } from "./FetchMarketQuotes";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { forecastTimeZone, selectForecast } from "../lib/fetch-weather";
 import { fetchCountyWeather, weatherPeriodId } from "../lib/county-weather-api";
@@ -534,6 +534,13 @@ export function FetchAnswer({
 }) {
   const [action, setAction] = useState<LookupOptions & { lookup: AnswerRequest }>();
   const heading = useRef<HTMLHeadingElement>(null);
+  const focusRecord = useRef(false);
+  const showRecordHeading = useCallback((node: HTMLHeadingElement | null) => {
+    if (!node || !visible) return;
+    if (focusRecord.current) node.focus({ preventScroll: true });
+    focusRecord.current = false;
+    node.scrollIntoView({ block: "start" });
+  }, [visible]);
   function runAction(options: LookupOptions) {
     heading.current?.focus();
     setAction({ lookup, ...options });
@@ -595,7 +602,7 @@ export function FetchAnswer({
             onChange={e => { if (e.target.value && e.target.validity.valid) runAction({...options, since:Date.parse(e.target.value + "T00:00:00")}); }} /></label>}
           {recordDetails && (
             <section aria-label="Source, date and units">
-              <h4>Source, date and units</h4>
+              <h4 ref={showRecordHeading} tabIndex={-1}>Source, date and units</h4>
               {result.recordNotes?.map(note => <p key={note}>{note}</p>)}
               {!!result.links?.length && <ResultLinks links={result.links} onNavigate={onNavigate} />}
               {!result.recordNotes?.length && !result.links?.length && <p>No source record accompanied this answer.</p>}
@@ -647,7 +654,11 @@ export function FetchAnswer({
           )}
           {loaded?.final && (
             <div className="fetch-actions">
-              {onRecordDetails && <button onClick={onRecordDetails}>{recordDetails ? "Back to the answer" : "Source, date and units"}</button>}
+              {onRecordDetails && <button onClick={() => {
+                if (recordDetails) heading.current?.focus();
+                else focusRecord.current = true;
+                onRecordDetails();
+              }}>{recordDetails ? "Back to the answer" : "Source, date and units"}</button>}
               {stories.length > 0 && (
                 <button onClick={() => onChooseStory(lookup, stories, "detail", stories.length === 1 ? stories[0] : undefined)}>
                   {stories.length === 1 ? "Story details" : "Choose a story"}
