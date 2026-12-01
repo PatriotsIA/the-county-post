@@ -1,3 +1,4 @@
+import { adImage } from "./ad-image";
 import { Seo } from "./Seo";
 import { ClassifiedsExplainer } from "./ClassifiedsExplainer";
 import { collectionPageLd, jsonLdGraph } from "../lib/seo";
@@ -46,7 +47,7 @@ function PartnerList({ partners, showCountyCoverage = false }: { partners: AdCre
       <div className="partner-directory">
         {partners.map((partner) => (
           <article key={partner.id} className="partner-card">
-            <img src={partner.image} alt="" />
+            <img {...adImage(partner.image, "86px")} loading="lazy" alt="" />
             <div>
               <h3>{partner.name}</h3>
               {partner.stateSlugs?.length ? (

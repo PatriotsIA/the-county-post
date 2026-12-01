@@ -312,6 +312,7 @@ test('Morning Post stories open on The County Post in their edition, credit the 
   await expect(page.getByRole('heading', { name: 'More economy & business' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Economy & business desk' })).toHaveAttribute('href', '/texas/potter#desk-economy');
   // The edition's own advertisers run around the story.
+  await page.getByRole('button', { name: 'Show Parallel Roofing advertisement', exact: true }).first().click();
   await expect(page.locator('.ad-banner-slide img[src*="parallel-roofing"]').first()).toBeAttached();
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, follow');
   expect((await page.locator('script[type="application/ld+json"]').allTextContents()).join('')).not.toMatch(/Article/);

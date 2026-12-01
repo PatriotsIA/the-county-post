@@ -1,3 +1,4 @@
+import { adImage } from "./ad-image";
 import { useEffect, useRef, useState } from "react";
 import { adRel, getAdsForSlot, featuredAdRank, type AdSlotId } from "../data/ads";
 import { useAdEditionKey } from "../lib/useAdEditionKey";
@@ -10,6 +11,12 @@ type Props = {
   className?: string;
   countyKey?: string;
 };
+
+function isAdSlotVisible(element: HTMLElement | null) {
+  if (document.hidden || !element) return false;
+  const bounds = element.getBoundingClientRect();
+  return bounds.bottom > 0 && bounds.top < window.innerHeight;
+}
 
 export function RotatingAdSpot({
   seed = 0,
@@ -25,13 +32,14 @@ export function RotatingAdSpot({
   const editionKey = useAdEditionKey(countyKey);
   const adHref = useAdHref("inline-ad", editionKey);
   const creatives = getAdsForSlot("inline", editionKey).sort((a, b) => featuredAdRank(a.id, editionKey) - featuredAdRank(b.id, editionKey));
+  const slotRef = useRef<HTMLElement>(null);
   const [playing, setPlaying] = useState(false);
   const [activeIndex, setActiveIndex] = useState(() => (creatives.length ? seed % creatives.length : 0));
 
   useEffect(() => {
     if (playing || creatives.length < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const interval = window.setInterval(() => {
-      setActiveIndex((index) => (index + 1) % creatives.length);
+      if (isAdSlotVisible(slotRef.current)) setActiveIndex((index) => (index + 1) % creatives.length);
     }, intervalMs);
     return () => window.clearInterval(interval);
   }, [creatives.length, intervalMs, playing]);
@@ -40,10 +48,10 @@ export function RotatingAdSpot({
   if (!ad) return null;
 
   return (
-    <aside className="show-up-ad-spot" aria-label={label}>
+    <aside ref={slotRef} className="show-up-ad-spot" aria-label={label}>
       <p className="ad-slot-label">{label}</p>
       {ad.video ? <SponsorVideo key={ad.id} ad={ad} onPlaybackChange={setPlaying} /> : <a className="ad-link" href={adHref(ad)} target="_blank" rel={adRel(ad)}>
-        <img src={ad.image} alt={ad.alt} />
+        <img {...adImage(ad.image, "132px")} alt={ad.alt} />
       </a>}
     </aside>
   );
@@ -56,7 +64,7 @@ export function AdSlot({ slot, limit, className, countyKey }: Props) {
     .slice(0, limit);
   if (!creatives.length) return null;
 
-  if (slot === "banner") return <BannerAdCarousel creatives={creatives} editionKey={editionKey} />;
+  if (slot === "banner") return <BannerAdCarousel key={editionKey} creatives={creatives} editionKey={editionKey} />;
 
   return <SquareAdCarousel creatives={creatives} className={className} editionKey={editionKey} />;
 }
@@ -86,6 +94,7 @@ function SquareAdCarousel({ creatives, className, editionKey }: { creatives: Ret
   useEffect(() => {
     if (creatives.length < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const interval = window.setInterval(() => {
+      if (!isAdSlotVisible(trackRef.current)) return;
       if (!trackRef.current?.querySelector("iframe") && !trackRef.current?.contains(document.activeElement)) move(1);
     }, 20_000);
     return () => window.clearInterval(interval);
@@ -101,7 +110,7 @@ function SquareAdCarousel({ creatives, className, editionKey }: { creatives: Ret
         <div className="ad-slot-items" ref={trackRef}>
           {creatives.map((ad) => (
             ad.video ? <SponsorVideo key={ad.id} ad={ad} className="ad-link" /> : <a key={ad.id} className="ad-link" href={adHref(ad)} target="_blank" rel={adRel(ad)}>
-              <img src={ad.image} alt={ad.alt} />
+              <img {...adImage(ad.image, "min(270px, 78vw)")} loading="lazy" alt={ad.alt} />
             </a>
           ))}
         </div>
@@ -114,17 +123,23 @@ function SquareAdCarousel({ creatives, className, editionKey }: { creatives: Ret
 }
 
 function BannerAdCarousel({ creatives, editionKey }: { creatives: ReturnType<typeof getAdsForSlot>; editionKey?: string }) {
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [slide, setSlide] = useState({ current: 0, previous: -1 });
+  const activeIndex = slide.current % creatives.length;
+  const nextIndex = (activeIndex + 1) % creatives.length;
   const adHref = useAdHref("banner-ad", editionKey);
+  const viewportRef = useRef<HTMLDivElement>(null);
   const swipeStartX = useRef<number | null>(null);
 
   const moveBanner = (direction: -1 | 1) => {
-    setActiveIndex((index) => (index + direction + creatives.length) % creatives.length);
+    setSlide(({ current }) => ({ current: (current + direction + creatives.length) % creatives.length, previous: current }));
   };
 
   useEffect(() => {
-    if (creatives.length < 2) return;
-    const interval = window.setInterval(() => setActiveIndex((index) => (index + 1) % creatives.length), 20_000);
+    if (creatives.length < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const interval = window.setInterval(() => {
+      if (!isAdSlotVisible(viewportRef.current)) return;
+      setSlide(({ current }) => ({ current: (current + 1) % creatives.length, previous: current }));
+    }, 20_000);
     return () => window.clearInterval(interval);
   }, [creatives.length]);
 
@@ -132,6 +147,7 @@ function BannerAdCarousel({ creatives, editionKey }: { creatives: ReturnType<typ
     <aside className="ad-slot ad-slot-banner" aria-label="Sponsored advertisements">
       <p className="ad-slot-label">Sponsored</p>
       <div
+        ref={viewportRef}
         className="ad-banner-viewport"
         onPointerDown={(event) => {
           swipeStartX.current = event.clientX;
@@ -156,7 +172,9 @@ function BannerAdCarousel({ creatives, editionKey }: { creatives: ReturnType<typ
             aria-hidden={index !== activeIndex}
             tabIndex={index === activeIndex ? 0 : -1}
           >
-            <img src={ad.image} alt={index === activeIndex ? ad.alt : ""} />
+            {index === activeIndex || index === nextIndex || index === slide.previous ? (
+              <img {...adImage(ad.image, "min(980px, 100vw)")} alt={index === activeIndex ? ad.alt : ""} />
+            ) : null}
           </a>
         ))}
         {creatives.length > 1 ? (
@@ -177,7 +195,7 @@ function BannerAdCarousel({ creatives, editionKey }: { creatives: ReturnType<typ
               key={ad.id}
               type="button"
               className={index === activeIndex ? "active" : ""}
-              onClick={() => setActiveIndex(index)}
+              onClick={() => setSlide({ current: index, previous: activeIndex })}
               aria-label={`Show ${ad.name} advertisement`}
               aria-current={index === activeIndex}
             />

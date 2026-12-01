@@ -1,3 +1,4 @@
+import { adImage } from "./components/ad-image";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { SubmissionForm } from "./components/SubmissionForm";
@@ -1711,7 +1712,7 @@ function CountySponsor({ county }: { county: NonNullable<ReturnType<typeof getCo
 
   return (
     <a className="county-sponsor" href={sponsor.href} target="_blank" rel="noreferrer sponsored">
-      <img src={sponsor.sponsorImage ?? sponsor.image} alt={sponsor.alt} />
+      <img {...adImage(sponsor.sponsorImage ?? sponsor.image, "140px")} alt={sponsor.alt} />
     </a>
   );
 }

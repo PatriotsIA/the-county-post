@@ -67,8 +67,9 @@ test("GOPConnect ads and partner listings cover every state and county and link 
   for (const path of ["/", "/texas", "/arkansas", "/texas/randall", "/arkansas/polk"]) {
     await page.goto(path);
     const image = page.locator('.ad-slot-inline img[alt^="My Local GOP"]').first();
+    await image.scrollIntoViewIfNeeded();
     await image.evaluate((element: HTMLImageElement) => element.decode());
-    expect(await image.evaluate((element: HTMLImageElement) => [element.naturalWidth, element.naturalHeight])).toEqual([1254, 1254]);
+    expect(await image.evaluate((element: HTMLImageElement) => element.currentSrc)).toContain("gopconnect-300.webp");
     await expect(image.locator("..")).toHaveAttribute("href", "https://mylocalgop.com/");
   }
   await page.goto("/texas");
@@ -116,9 +117,11 @@ test("Parallel partners and ads are limited to Randall and Potter counties", asy
     await page.goto(`/texas/${county}`);
     for (const [name, dimensions] of [["Roofing", [767, 435]], ["Builders", [569, 267]]] as const) {
       const image = page.locator(`.ad-slot-inline img[alt^="Parallel ${name}"]`).first();
+      await image.scrollIntoViewIfNeeded();
       await image.evaluate((element: HTMLImageElement) => element.decode());
       expect(await image.evaluate((element: HTMLImageElement) => [element.naturalWidth, element.naturalHeight])).toEqual(dimensions);
       await expect(image.locator("..")).toHaveAttribute("href", "https://pb-tx.com/");
+      await page.getByRole("button", { name: `Show Parallel ${name} advertisement`, exact: true }).first().click();
       await expect(page.locator(`.ad-banner-slide img[src*="parallel-${name.toLowerCase()}"]`).first()).toBeAttached();
       await expect(page.locator(`.ad-banner-slide:has(img[src*="parallel-${name.toLowerCase()}"])`).first()).toHaveAttribute("href", "https://pb-tx.com/");
     }
@@ -134,6 +137,7 @@ test("Amberwood uses square artwork for ads and the wide logo for feed sponsorsh
   const sponsor = page.locator('.feed-sponsor img[alt^="Amberwood"]').first();
   for (const image of [square, feedAd, sponsor]) {
     await expect(image).toBeAttached();
+    await image.scrollIntoViewIfNeeded();
     await image.evaluate((element: HTMLImageElement) => element.decode());
   }
   await expect(square).toHaveAttribute("src", /amberwood-brush-square\.png/);
@@ -197,7 +201,10 @@ test("books, The Ballot Box and the Texas statewide ads run spread between exist
   }
   await page.goto("/texas/harris");
   for (const [selector, size] of [['.ad-slot-inline img[src*="books-all-square"]', [750, 750]], ['.ad-banner-slide img[src*="patriots-for-paper-banner"]', [1761, 600]], ['.ad-slot-inline img[src*="double-b-ranch-square"]', [600, 600]], ['.ad-banner-slide img[src*="double-b-ranch-banner"]', [1960, 600]]] as const) {
+    if (selector.includes("patriots-for-paper-banner")) await page.getByRole("button", { name: "Show Patriots for Paper advertisement" }).first().click();
+    if (selector.includes("double-b-ranch-banner")) await page.getByRole("button", { name: "Show Double B Ranch advertisement" }).first().click();
     const image = page.locator(selector).first();
+    await image.scrollIntoViewIfNeeded();
     await image.evaluate((element: HTMLImageElement) => element.decode());
     expect(await image.evaluate((element: HTMLImageElement) => [element.naturalWidth, element.naturalHeight])).toEqual(size);
   }
@@ -469,6 +476,28 @@ test("installed mode suppresses the automatic prompt and blocked storage still a
   await expect(page.locator(".bookmark-toast")).toHaveCount(0);
 });
 
+test("banner downloads follow visible rotation and manual selection", async ({ page }) => {
+  await page.clock.install();
+  await page.goto("/texas/randall");
+  const banner = page.locator(".ad-slot-banner");
+  const slides = banner.locator(".ad-banner-slide");
+  const active = banner.locator(".ad-banner-slide.active");
+  await expect(banner.locator(".ad-banner-slide img")).toHaveCount(2);
+  await expect(slides.first()).toHaveClass(/active/);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  expect(await banner.locator(".ad-banner-viewport").evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThan(900);
+  await page.clock.fastForward(21_000);
+  await expect(slides.first()).toHaveClass(/active/);
+  await banner.locator(".ad-banner-viewport").scrollIntoViewIfNeeded();
+  await page.clock.fastForward(21_000);
+  await expect(slides.nth(1)).toHaveClass(/active/);
+  await banner.getByRole("button", { name: /Show .* advertisement/ }).last().click();
+  await expect(slides.last()).toHaveClass(/active/);
+  await active.locator("img").evaluate((img: HTMLImageElement) => img.decode());
+  await banner.getByRole("button", { name: "Next advertisement" }).click();
+  await expect(slides.first()).toHaveClass(/active/);
+});
+
 test("edition home pages show the banner below the lead feed and the square carousel at the bottom", async ({ page }) => {
   for (const path of ["/", "/oklahoma", "/oklahoma/tulsa", "/oklahoma/rogers"]) {
     await page.goto(path);
@@ -477,7 +506,9 @@ test("edition home pages show the banner below the lead feed and the square caro
     await expect(page.locator("main + .ad-slot-inline"), path).toHaveCount(1);
     await expect(page.locator("main + .ad-slot-banner"), path).toHaveCount(0);
     await expect(page.locator("main .ad-slot-inline:not(.ad-slot-meter)"), path).toHaveCount(0);
+    await expect(banner.locator(".ad-banner-slide img")).toHaveCount(2);
     if (path.startsWith("/oklahoma/")) {
+      await banner.getByRole("button", { name: /Show Darryl Bergstresser/ }).click();
       await expect(banner.locator('a[href="https://www.barrettfinancial.com/"] img[src*="darryl-bergstresser-banner"]'), path).toHaveCount(1);
     }
   }

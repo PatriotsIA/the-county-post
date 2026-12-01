@@ -1,3 +1,4 @@
+import { adImage } from "./ad-image";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { adRel, CLASSIFIEDS_FEED_AD_EVERY, CLASSIFIEDS_SQUARE_AD_ID, DIGNITY_MEMORIAL_AD_ID, getClassifiedsFeedAd, getFeedSponsor, getInFeedAdRotation, type AdCreative } from "../data/ads";
@@ -381,7 +382,7 @@ export function NewsFeedSection({
                   rel={adRel(entry.ad)}
                   aria-label={`Advertisement: ${entry.ad.name}`}
                 >
-                  <img className="feed-ad-image" src={entry.ad.image} alt={entry.ad.alt} />
+                  <img className="feed-ad-image" {...adImage(entry.ad.image, "250px")} loading="lazy" alt={entry.ad.alt} />
                   <span className="feed-ad-label">Advertisement</span>
                 </a>
               ) : (
@@ -564,7 +565,7 @@ function FeedSponsor({ kind, sponsorId, editionKey }: { kind: FeedKind; sponsorI
     <>
     <p className="feed-presented-by">Presented by</p>
     <a className="feed-sponsor" href={sponsorHref(sponsor)} target="_blank" rel={adRel(sponsor)}>
-      <img src={sponsor.sponsorImage ?? sponsor.image} alt={sponsor.house ? sponsor.name : sponsor.alt} />
+      <img {...adImage(sponsor.sponsorImage ?? sponsor.image, "222px")} alt={sponsor.house ? sponsor.name : sponsor.alt} />
     </a>
     </>
   );
