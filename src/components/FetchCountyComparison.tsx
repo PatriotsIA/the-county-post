@@ -163,12 +163,17 @@ function CountyFigures({
   const comparable = complete && places.length >= 2 && !query.trend && rows.every(r =>
     r?.value !== undefined && Number.isFinite(r.value) && r.basis && r.kind && r.basis === rows[0]?.basis &&
     r.kind === rows[0]?.kind && (r.coverage === undefined || r.coverage >= 100));
-  const entries = places.map((place, i) => ({ place, row: rows[i] }));
+  const canOrder = comparable || !!trend?.ranking;
+  const entries = places.map((place, i) => ({
+    place, row: rows[i], line: trend?.lines[i], hasFigure: rows[i]?.value !== undefined || trend?.start[i]?.value !== undefined,
+    value: trend ? trend.ranking?.changes[i] : rows[i]?.value,
+  }));
   const descending = query.sort === "high";
-  const ordered = comparable ? [...entries].sort((a, b) => descending ? b.row!.value! - a.row!.value! : a.row!.value! - b.row!.value!) : [];
-  const lowest = ordered.at(descending ? -1 : 0)?.row?.value;
-  const highest = ordered.at(descending ? 0 : -1)?.row?.value;
-  const displayed = comparable && query.sort ? ordered : entries;
+  const ordered = canOrder ? [...entries].sort((a, b) => descending ? b.value! - a.value! : a.value! - b.value!) : [];
+  const lowest = ordered.at(descending ? -1 : 0)?.value;
+  const highest = ordered.at(descending ? 0 : -1)?.value;
+  const periods = trend ? [...new Set([trend.from, trend.to].filter(Boolean))] : year ? [year] : [];
+  const displayed = canOrder && query.sort ? ordered : entries;
   const showSources = topic === "sources";
   useEffect(() => {
     reportCommonYear(query, !showSources && comparableYear !== year ? comparableYear : undefined);
@@ -205,13 +210,13 @@ function CountyFigures({
       {annualRent && ready && (comparable && rows.length === 2 && measure.key === "median-gross-rent" ? (
         <p>The difference over 12 months is {formatAtlasValue(highest! - lowest!, "currency")} × 12 = <strong>{formatAtlasValue((highest! - lowest!) * 12, "currency")}</strong>, using the two published monthly rents.</p>
       ) : <p>To calculate a yearly rent difference, choose two counties with monthly rents for the same period.</p>)}
-      {query.sort && ready && <p>{comparable
-        ? (query.sort === "low" ? "Sorted from lowest to highest." : "Sorted from highest to lowest.")
+      {query.sort && ready && <p>{canOrder
+        ? (trend ? "Changes sorted" : "Sorted") + (query.sort === "low" ? " from lowest to highest." : " from highest to lowest.")
         : "A full ordering needs comparable figures for every selected place."}</p>}
-      {comparable && <div className="fetch-actions">
-        {!annualRent && rows.length === 2 && measure.key === "median-gross-rent" && <button onClick={showAnnualRent}>Show yearly rent difference</button>}
-        <button aria-pressed={query.sort === "low"} onClick={() => setOrder("low")}>Lowest first</button>
-        <button aria-pressed={query.sort === "high"} onClick={() => setOrder("high")}>Highest first</button>
+      {canOrder && <div className="fetch-actions">
+        {comparable && !annualRent && rows.length === 2 && measure.key === "median-gross-rent" && <button onClick={showAnnualRent}>Show yearly rent difference</button>}
+        <button aria-pressed={query.sort === "low"} onClick={() => setOrder("low")}>{trend ? "Lowest change first" : "Lowest first"}</button>
+        <button aria-pressed={query.sort === "high"} onClick={() => setOrder("high")}>{trend ? "Highest change first" : "Highest first"}</button>
       </div>}
       {comparableYear && comparableYear !== year && (
         <button onClick={() => setYear(comparableYear)}>Compare all places in {comparableYear}</button>
@@ -227,7 +232,9 @@ function CountyFigures({
           Try again
         </button>
       )}
-      {displayed.map(({place: c, row}, index) => {
+      {displayed.map(({place: c, row, line, value, hasFigure}) => {
+        const atExtreme = (limit?: number) => canOrder && value !== undefined && limit !== undefined &&
+          (trend ? Math.abs(value - limit) < 1e-8 : value === limit);
         const path =
           "fips" in c
             ? "/" +
@@ -236,11 +243,13 @@ function CountyFigures({
               c.slug +
               ("domain" in measure ? "/data/" + measure.domain : "/economic-data")
             : "/" + c.slug;
+        const history = "fips" in c && "series" in measure && periods.length
+          ? new URLSearchParams({ series: measure.series, years: periods.join(",") }).toString() : "";
         return (
           <section key={placeKey(c)} aria-label={label(c)}>
             <h4>{label(c)}</h4>
             <p>
-              {trend?.lines[index] || (row ? (
+              {line || (row ? (
                 <>
                   {trend && !trend.to && row.value !== undefined && "Latest published figure · "}
                   <strong>{row.text}</strong>
@@ -267,17 +276,19 @@ function CountyFigures({
             )}
             <Link
               data-fetch-result={label(c)}
-              data-fetch-low={(comparable && row?.value === lowest) || undefined}
-              data-fetch-high={(comparable && row?.value === highest) || undefined}
-              data-fetch-available={row?.value !== undefined || undefined}
+              data-fetch-low={atExtreme(lowest) || undefined}
+              data-fetch-high={atExtreme(highest) || undefined}
+              data-fetch-winner={(trend ? trend.ranking?.leaders.includes(c) : atExtreme(query.rank === "low" ? lowest : highest)) || undefined}
+              data-fetch-fastest={trend?.ranking?.fastest.includes(c) || undefined}
+              data-fetch-available={hasFigure || undefined}
               data-fetch-target={
-                row?.value !== undefined && "fips" in c
+                hasFigure && "fips" in c
                   ? "domain" in measure
                     ? "atlas-" + measure.key
-                    : "econ-" + measure.series
+                    : "econ-" + measure.series + (history ? "-years" : "")
                   : undefined
               }
-              to={path}
+              to={history ? path + "?" + history : path}
               onClick={onNavigate}
             >
               Open {"fips" in c ? c.displayName + " data" : "the " + c.name + " edition"}
@@ -406,7 +417,7 @@ export function FetchCountyComparison({
           places={places}
           measure={query.measure}
           query={query}
-          setTrendAmount={amount => update({ ...query, trend: { ...query.trend, amount } })}
+          setTrendAmount={amount => update({ ...query, trend: { ...query.trend, amount }, guidance: undefined })}
           showLatest={() => update({ ...query, year: undefined, trend: undefined })}
           setOrder={sort => update({ ...query, sort, rank: sort, guidance: undefined })}
           setYear={(year) => update({ ...query, year })}

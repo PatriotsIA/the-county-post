@@ -41,7 +41,7 @@ import { FetchAnswer, ResultLinks, type AnswerRequest } from "./FetchAnswer";
 import { tourLessons, tourTitles, type TourGuide } from "../data/fetch-lessons";
 import { atlasTopic, publishedMeasureQuestion } from "../lib/fetch-atlas-topics";
 import { comparisonQuestion, explicitStateList, type Comparison } from "../lib/fetch-state-comparison";
-import { addCountiesToStateComparison, countyComparisonQuestion, type CountyComparison } from "../lib/fetch-county-comparison";
+import { addCountiesToStateComparison, countyComparisonQuestion, placeLabel, type CountyComparison } from "../lib/fetch-county-comparison";
 import { FetchCountyComparison } from "./FetchCountyComparison";
 import { FetchStateComparison } from "./FetchStateComparison";
 import { FetchDirectory } from "./FetchDirectory";
@@ -867,18 +867,23 @@ export default function FetchGuide({
       }
     }
     if (view.mode === "compareCounties") {
-      const sort = requestedSort(question);
-      const target = requestedResult(question);
+      const sort = requestedSort(question, !!view.query.trend);
+      const requested = requestedResult(question);
+      const namedPlaces = typeof requested === "object" ? view.query.slots.flatMap(({county, statewide}) =>
+        county && namesCounty(requested.name, county) ? [placeLabel(county)] :
+          statewide && getExactSearchState(requested.name) === statewide ? [placeLabel(statewide)] : []) : [];
+      const target = typeof requested === "object" && !namedPlaces.length ? undefined : requested;
       const annualRent = /^(?:what(?:[’']s| is) the (?:annual|yearly) (?:rent )?difference|(?:and )?per year)[?!.]*$/i.test(question) || /^(?:how much (?:more|less) (?:would|does) (?:that|it) (?:be|cost)|what(?:'s| is) the (?:rent )?difference) (?:per year|a year|annually)[?!.]*$/i.test(question);
       if (sort || target !== undefined || annualRent) {
         const query = view.query;
         let guidance: string | undefined;
-        if (!query.measure || query.criteria || query.trend) guidance = annualRent
+        if (!query.measure || query.criteria || (query.trend && annualRent)) guidance = annualRent
           ? "Choose median monthly gross rent for two counties to calculate a yearly difference."
           : "Choose one measure and one period to order the places.";
         else if (target !== undefined) {
           const links = Array.from(liveContent.current?.querySelectorAll<HTMLAnchorElement>("a[data-fetch-result]") || []);
-          const matches = target === "low" || target === "high"
+          const matches = typeof target === "object" ? links.filter(a => namedPlaces.includes(a.dataset.fetchResult || ""))
+            : typeof target === "string"
             ? links.filter(a => a.hasAttribute("data-fetch-" + target))
             : [links.at(target)].filter((a): a is HTMLAnchorElement => !!a);
           if (matches.length === 1 && matches[0].dataset.fetchAvailable) {
@@ -887,8 +892,11 @@ export default function FetchGuide({
             return;
           }
           guidance = matches.length > 1
-            ? "These places tie: " + matches.map(a => a.dataset.fetchResult).join(", ") + ". Choose a data link below."
-            : "I need a displayed, comparable result for that choice. Check the figures and their periods below.";
+            ? (typeof target === "object" ? "That name matches several results: " : "These places tie: ") +
+              matches.map(a => a.dataset.fetchResult).join(", ") + ". Choose a data link below or type “Open” followed by the county and state."
+            : target === "winner" || target === "fastest"
+              ? "There’s no single ranked result for that request. Check the comparison below or open a county’s data link."
+              : "I need a displayed, comparable result for that choice. Check the figures and their periods below.";
         }
         setView({ mode: "compareCounties", annualRent, query: { ...query, sort: sort || query.sort, rank: sort || query.rank, guidance } });
         return;
