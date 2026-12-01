@@ -6,7 +6,7 @@ import { counties, type CountySite } from "../data/counties";
 import type { FetchDesk, FetchIntent } from "../data/fetch-guide";
 
 import { subjectGroups, subjectPages, topicSections } from "../data/subjects";
-import { recalledStory } from "./fetch-text-match";
+import { recalledStory, schoolClosure } from "./fetch-text-match";
 import { atlasTopic } from "./fetch-atlas-topics";
 
 const aliases: [FetchIntent, RegExp][] = [
@@ -107,7 +107,7 @@ export function localIntent(question: string) {
     )
   )
     return "edition";
-  if (recalledStory.test(question)) return "articles";
+  if (recalledStory.test(question) || schoolClosure.test(question)) return "articles";
   if (
     /^\s*(?:please )?(?:catch me up|give me (?:a |my )?(?:county |local )?briefing)(?:[.!?]*$| (?:in|for|on)\b)/i.test(
       question,

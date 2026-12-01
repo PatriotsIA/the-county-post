@@ -382,3 +382,41 @@ test("a reader can give the other counties in the same question or in a reply", 
   for (const name of ["Orange", "Washington", "Franklin"])
     await expect(d.getByRole("region", { name: name + " County, FL" })).toBeVisible();
 });
+
+test("a named comparison offers the published alternative and keeps the reader’s places and year", async ({ page }) => {
+  await economy(page);
+  const d = await start(page);
+  await ask(page, "Which has the highest GDP per person, Potter County in Texas or Randall County in Texas?");
+  await expect(d.getByText(/no GDP-per-person series/)).toBeVisible();
+  await expect(d.locator(".fetch-measure section")).toHaveCount(0);
+  await ask(page, "Compare total GDP instead");
+  await d.getByRole("button", { name: "Compare all places in 2020" }).click();
+  await expect(d.getByText(/Randall County, TX has the higher published figure by \$800,000/)).toBeVisible();
+  await ask(page, "Now compare rent");
+  await expect(d.getByRole("heading", { name: "Median monthly gross rent · 2020" })).toBeVisible();
+  await expect(d.getByRole("region", { name: "Potter County, TX" })).toBeVisible();
+  await expect(d.getByRole("region", { name: "Randall County, TX" })).toBeVisible();
+  await ask(page, "What's GDP per person in Potter County, Texas?");
+  await expect(d.getByText(/no GDP-per-person series/)).toBeVisible();
+  await expect(d.getByRole("region", { name: "Potter County, TX" })).toBeVisible();
+});
+
+test("a broadband question offers internet subscriptions and compares only after acceptance", async ({ page }) => {
+  await page.route("**/v1/counties/texas/*/atlas/infrastructure", route => {
+    const potter = route.request().url().includes("/potter/");
+    return route.fulfill({ json: {
+      county: { fips: potter ? "48375" : "48381" }, domain: {slug:"infrastructure"},
+      meta: {version:"1", cacheTtlSeconds:60}, metrics: [{
+        key:"internet-subscription-rate", value:potter ? 84 : 90, unit:"Percent", valueKind:"percent",
+        vintage:"2024 ACS 5-year", date:"2024-12-31", source:{name:"Census", id:"acs", url:"https://www.census.gov/"}
+      }]
+    } });
+  });
+  const d = await start(page);
+  await ask(page, "Compare broadband subscription rates in Potter and Randall counties in Texas");
+  await expect(d.getByText(/any internet subscription/)).toBeVisible();
+  await d.getByRole("button", { name: "Compare Households with an internet subscription (%)" }).click();
+  await expect(d.getByText(/Randall County, TX has the higher published figure by 6 percentage points/)).toBeVisible();
+  await expect(d.getByRole("region", { name: "Potter County, TX" }).getByRole("link", { name: "Open Potter County data" }))
+    .toHaveAttribute("href", "/texas/potter/data/infrastructure");
+});

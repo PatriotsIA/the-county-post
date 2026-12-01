@@ -23,7 +23,11 @@ export function closeSpelling(a: string, b: string) {
   return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
 }
 
+export const schoolClosure = /\b(?:schools? (?:clos(?:ed|es|ing|ings|ure|ures)|(?:will be|are|is|remain) closed)|(?:school district|ISD) (?:will (?:close|cancel classes)|cancel(?:s|ed|led) classes|clos(?:es|ed))|(?:cancel(?:s|ed|led)|suspend(?:s|ed)) classes)\b/i;
+
 const equivalents: [string, RegExp][] = [
+  ["schoolclosure", new RegExp(schoolClosure.source, "gi")],
+  ["schoolboard", /\b(?:school boards?|(?<!state )boards? of education|(?:school district|ISD) (?:boards?|trustees)(?: of trustees)?|school trustees)\b/gi],
   ["helicopter", /\b(?:choppers?|rotorcraft)\b/gi],
   ["wildfire", /\b(?:brush|grass|wildland) fires?\b/gi],
   ["obituary", /\b(?:obits?|death notices?)\b/gi],

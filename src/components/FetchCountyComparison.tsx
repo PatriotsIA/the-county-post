@@ -70,17 +70,19 @@ function groupSummary(rows: CountyFigure[], places: ComparisonPlace[], rank?: Co
       .filter((_, i) => values[i] === v)
       .map(label)
       .join("; ");
-  if (rank === "low")
-    return `Lowest published figure: ${at(low)} (${rows[values.indexOf(low)].text}). Highest: ${at(high)} (${rows[values.indexOf(high)].text}).`;
-  return `Highest published figure: ${at(high)} (${rows[values.indexOf(high)].text}). Lowest: ${at(low)} (${rows[values.indexOf(low)].text}).`;
+  const summary = rank === "low"
+    ? `Lowest published figure: ${at(low)} (${rows[values.indexOf(low)].text}). Highest: ${at(high)} (${rows[values.indexOf(high)].text}).`
+    : `Highest published figure: ${at(high)} (${rows[values.indexOf(high)].text}). Lowest: ${at(low)} (${rows[values.indexOf(low)].text}).`;
+  const endpoint = rank === "low" ? low : high;
+  const leaderMargins = rows.flatMap(row => row.value === endpoint && row.margin !== undefined ? [row.margin] : []);
+  const widestMargin = Math.max(...leaderMargins);
+  const overlaps = rows.some(row => row.value !== endpoint && row.margin !== undefined &&
+    Math.abs(row.value! - endpoint) <= row.margin + widestMargin);
+  return overlaps ? summary + " The leading estimate’s margin of error overlaps another place’s estimate." : summary;
 }
 
-function trendSummary(
-  places: ComparisonPlace[],
-  series: CountySeries[],
-  requested: NonNullable<CountyComparison["trend"]>,
-) {
-  const shared = series[0].years
+function matchingYears(series: CountySeries[]) {
+  return series[0].years
     .filter((year) => {
       const first = series[0].figure(year);
       return (
@@ -94,6 +96,14 @@ function trendSummary(
       );
     })
     .sort();
+}
+
+function trendSummary(
+  places: ComparisonPlace[],
+  series: CountySeries[],
+  requested: NonNullable<CountyComparison["trend"]>,
+) {
+  const shared = matchingYears(series);
   const from = requested.from || shared[0],
     to = requested.to || shared.at(-1);
   if (!from || !to || from >= to || !shared.includes(from) || !shared.includes(to))
@@ -206,6 +216,9 @@ function CountyFigures({
     .sort()
     .reverse();
   const summary = ready && complete && places.length >= 2 && groupSummary(rows, places, query.rank);
+  const comparableYear = !query.trend && complete && places.length >= 2 && series.every(s => s != null) &&
+    rows.some(row => !row?.basis || row.basis !== rows[0]?.basis)
+    ? matchingYears(series).at(-1) : undefined;
   return (
     <section className="fetch-measure">
       <h4>
@@ -221,6 +234,9 @@ function CountyFigures({
         </>
       )}
       {!query.trend && summary && <p>{summary}</p>}
+      {comparableYear && comparableYear !== year && (
+        <button onClick={() => setYear(comparableYear)}>Compare all places in {comparableYear}</button>
+      )}
       {failed && (
         <button
           onClick={() => {
@@ -333,10 +349,14 @@ export function FetchCountyComparison({
   function change(i: number, slot: CountySlot) {
     update({ ...query, slots: query.slots.map((s, index) => (i === index ? slot : s)) });
   }
+  function chooseMeasure(measure?: Measure) {
+    update({ ...query, measure, criteria: undefined, alternative: undefined, guidance: undefined });
+  }
   return (
     <section className="fetch-answer fetch-comparison">
       <h3>{mixed ? "Compare states and counties" : "Compare counties"}</h3>
       {query.guidance && <p>{query.guidance}</p>}
+      {query.alternative && <button onClick={() => chooseMeasure(query.alternative)}>Compare {query.alternative.label}</button>}
       {unresolved && (
         <p>For each missing place, type its name and state or use the choices below.</p>
       )}
@@ -480,14 +500,7 @@ export function FetchCountyComparison({
         Measure
         <select
           value={query.measure?.key || ""}
-          onChange={(e) =>
-            update({
-              ...query,
-              criteria: undefined,
-              measure: countyMeasures.find((m) => m.key === e.target.value),
-              guidance: undefined,
-            })
-          }
+          onChange={(e) => chooseMeasure(countyMeasures.find(m => m.key === e.target.value))}
         >
           <option value="" disabled>
             Choose a measure

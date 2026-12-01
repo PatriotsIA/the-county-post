@@ -1,3 +1,4 @@
+import { relatedSurveyMeasure } from "./fetch-survey-measures";
 import { articleTimestamp } from "./fetch-articles";
 import { fetchGuideAtlasDomain, fetchGuideAtlasOverview } from "./fetch-atlas";
 import { countyPostOpEds } from "../data/county-post-op-eds";
@@ -511,6 +512,13 @@ export async function lookupContent(
     };
   }
   const choices = doc.metrics.map((m) => ({ label: m.label, domain, metric: m.key }));
+  const alternative = !request.atlasChoice && !published && relatedSurveyMeasure(question);
+  if (alternative && matches.length) return {
+    outcome: "clarification",
+    lines: [alternative.message],
+    choices: choices.filter(c => c.metric === alternative.key),
+    path,
+  };
   if (!matches.length)
     return {
       heading: doc.domain.label,

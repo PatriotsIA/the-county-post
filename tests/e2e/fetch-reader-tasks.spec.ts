@@ -956,3 +956,25 @@ test("desk navigation keeps the visit cutoff and returning to the county starts 
   await expect(dialog.getByRole("link", { name: "Library weekend update" })).toBeVisible();
   await expect(dialog.getByRole("link", { name: "Prior update" })).toHaveCount(0);
 });
+
+test("school board searches distinguish local trustees from College Board and state education coverage", async ({page}) => {
+  await page.route("**/v1/pages/counties/texas/potter?**", route => route.fulfill({json:bundle([
+    story("college", "College Board changes its school testing calendar"),
+    story("state", "Texas State Board of Education sets statewide guidance"),
+    story("trustees", "Amarillo ISD trustees approve the library budget"),
+    story("schoolclosure", "Amarillo ISD cancels classes after ice storm"),
+    story("roadclosure", "Road closed by the local school"),
+  ])}));
+  const d = await open(page);
+  await ask(page, "Find school board stories in Potter County, Texas");
+  await expect(d.getByRole("link", {name:"Amarillo ISD trustees approve the library budget"})).toBeVisible();
+  await expect(d.getByRole("link", {name:/College Board|Texas State Board/})).toHaveCount(0);
+  await ask(page, "Who published the first story?");
+  await expect(d.getByText("Reported by Local Journal.")).toBeVisible();
+  await ask(page, "Are schools closed in Potter County, Texas?");
+  await expect(d.getByText(/Check your school district’s current announcements/)).toBeVisible();
+  await expect(d.getByRole("link", { name: "Amarillo ISD cancels classes after ice storm" })).toBeVisible();
+  await expect(d.getByRole("link", { name: /Road closed|testing calendar/ })).toHaveCount(0);
+  await ask(page, "How do I find my past chats?");
+  await expect(d.getByRole("button", { name: "New chat", exact: true })).toBeVisible();
+});

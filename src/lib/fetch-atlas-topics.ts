@@ -1,3 +1,4 @@
+import { surveyMeasures, relatedSurveyMeasure } from "./fetch-survey-measures";
 import { countyCrimeMeasure } from "./county-crime-measures";
 import { atlasDomainLabels } from "./atlas-domain-labels";
 import { countyAtlasDomains, type CountyAtlasDomain } from "./county-atlas-api";
@@ -17,26 +18,24 @@ const topics: [RegExp, CountyAtlasDomain, string?][] = [
   [/house prices?|house values?|what .* homes? worth/i, "housing", "median-home-value"],
   [/how old .* (?:homes|houses)|age of (?:the )?(?:houses|homes)/i, "housing", "median-year-built"],
   [/what .*rent costs?|how much .*rent/i, "housing", "median-gross-rent"],
-  [/without (?:a )?(?:vehicle|car)/i, "infrastructure", "no-vehicle-households-rate"],
-  [/work(?:ing)? from home/i, "infrastructure", "work-from-home-rate"],
-  [/broadband|internet access/i, "infrastructure", "internet-subscription-rate"],
-  [/health insurance|health coverage|without insurance/i, "health", "uninsured-rate"],
-  [/property tax(?:es)?|real estate tax(?:es)?/i, "government-finance", "median-real-estate-taxes"],
+  [/health insurance|health coverage/i, "health"],
   [/traffic (?:deaths|fatalities)|killed .* (?:traffic|crashes)/i, "public-safety", "traffic-deaths"],
   [/fatal (?:traffic )?crashes/i, "public-safety", "traffic-fatal-crashes"],
-  [/how long .* (?:get to work|commute)/i, "jobs-business", "mean-commute"],
   [
     /how many (?:kids|children|students) (?:are in|attend) school|enrolled in school/i,
     "education",
     "school-enrollment",
   ],
   [/voting.age population|old enough to vote/i, "civic-elections", "voting-age-population"],
-  [/college degree|bachelor/i, "education", "bachelors-rate"],
+  [/college degree/i, "education"],
   [/farms?|farmers?|cropland|livestock/i, "agriculture"],
 ];
 export function atlasTopic(question: string) {
   const crime = countyCrimeMeasure(question);
   if (crime) return { domain: crime.domain, metric: crime.key };
+  const related = relatedSurveyMeasure(question);
+  const survey = surveyMeasures.find(m => related ? m.key === related.key : m.pattern.test(question));
+  if (survey) return { domain: survey.domain, metric: survey.key };
   for (const [pattern, domain, metric] of topics) {
     if (pattern.test(question)) return { domain, metric };
   }
