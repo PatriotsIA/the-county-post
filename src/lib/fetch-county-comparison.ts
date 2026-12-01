@@ -1,5 +1,5 @@
 import { asksForGDPPerPerson, meanCommute, rentBurden, surveyMeasures, relatedSurveyMeasure, perPersonGDP, perPersonGDPMessage } from "./fetch-survey-measures";
-import { acceptsComparisonOffer, asksForLowerFigure, comparisonRank, placeCorrection, removalName } from "./fetch-comparison-followup";
+import { acceptsComparisonOffer, asksForLowerFigure, comparisonRank, trendReply, placeCorrection, removalName } from "./fetch-comparison-followup";
 import { stateData, populationSource } from "./fetch-state-data";
 import { stateMeasures, type Comparison } from "./fetch-state-comparison";
 import { countyCrimeMeasures, countyCrimeMeasure } from "./county-crime-measures";
@@ -38,7 +38,7 @@ export const countyMeasures: Measure[] = [
   {
     key: "real-gdp",
     label: "Real GDP in chained 2017 dollars",
-    pattern: /\breal (?:gdp|gross domestic product)|inflation.adjusted (?:gdp|gross domestic product)/i,
+    pattern: /\breal (?:gdp|gross domestic product)|inflation.adjusted (?:gdp|gross domestic product)|(?:gdp|gross domestic product) in chained (?:2017 )?(?:U\.S\. )?dollars/i,
     series: "real-gross-domestic-product",
   },
   {
@@ -95,7 +95,7 @@ export type CountyComparison = {
   criteria?: { measure: Measure; direction?: "lower" | "higher" }[];
   measure?: Measure;
   year?: string;
-  trend?: { from?: string; to?: string };
+  trend?: { from?: string; to?: string; direction?: "increase" | "decline"; amount?: boolean; least?: boolean };
   rank?: "low" | "high";
   sort?: "low" | "high";
   guidance?: string;
@@ -196,7 +196,7 @@ const cityJurisdictions = new RegExp(
 );
 const asksComparison = /\b(?:compar(?:ed?|ing|ison)|versus|vs|rank(?:ing)?|difference between)\b/i;
 const changeQuestion =
-  /\b(?:growth|change(?:d)? (?:since|from|over|faster)|going (?:up|down)|ris(?:ing|en)|grew|grown|growing|increas(?:ed|ing)|declin(?:ed|ing)|falling|fell|dropp(?:ed|ing))\b/i;
+  /\b(?:growth|change(?:d)? (?:since|from|over|between|faster)|going (?:up|down)|ris(?:ing|en)|grew|grown|growing|increas(?:e|ed|ing)|decreas(?:e|ed|ing)|declin(?:e|ed|ing)|falling|fell|dropp(?:ed|ing))\b/i;
 const asksRelative =
   /\b(?:higher|lower|more|fewer|larger|smaller|cheaper|greater|faster|fastest|slower|highest|lowest|most|fewest|largest|smallest|cheapest)\b/i;
 const separator = /,|[;&]|\b(?:and|or|vs\.?|versus|with|than|to|against|plus)(?=\s)/gi;
@@ -506,9 +506,11 @@ export function countyComparisonQuestion(
       };
     }
   }
-  const questionYears = text.match(/\b(?:19|20)\d{2}\b/g);
-  const years = [...new Set(questionYears || subject.match(/\b(?:19|20)\d{2}\b/g) || [])];
-  const trend = changeQuestion.test(text);
+  const periodYears = (question: string) => question.replace(/chained 2017 (?:U\.S\. )?dollars/gi, "").match(/\b(?:19|20)\d{2}\b/g);
+  const questionYears = periodYears(text);
+  const years = [...new Set(questionYears || periodYears(subject) || [])];
+  const followTrend = !!prior?.measure && !prior.criteria && trendReply(text);
+  const trend = changeQuestion.test(subject) || followTrend || (!!carried && /\bsince (?:19|20)\d{2}\b/i.test(subject));
   const add = prior && text.match(/^(?:please )?(?:add|include|also compare|and)\s+(.+?)[?!.]*$/i);
   let added: CountySlot[] | undefined;
   if (add) {
@@ -529,11 +531,11 @@ export function countyComparisonQuestion(
       ? listSlots(text, home, region)
       : [];
   // A single county with two economic reporting years is a time comparison.
-  if (years.length >= 2 && requested.some(m => "series" in m) && potentialList.length === 1 && potentialList[0].county &&
+  if (!carried && years.length >= 2 && requested.some(m => "series" in m) && potentialList.length === 1 && potentialList[0].county &&
       !/\b(?:another|other|more) count(?:y|ies)\b/i.test(text)) return;
   const namedList =
     potentialList.length >= 2 && potentialList.every((s) => s.county || s.statewide || s.candidates?.length);
-  const isNew =
+  const isNew = !followTrend && (
     !!carried ||
     sameArea ||
     (namedList &&
@@ -550,8 +552,8 @@ export function countyComparisonQuestion(
         (asksRelative.test(text) &&
           (/\bthan\b/i.test(text) ||
             (/^(?:which|where|who|does|is|between)\b/i.test(text) && /\b(?:or|and)\b|,/i.test(text))))) &&
-      !/county counts?|(?:how many|number of|more|fewer) counties/i.test(text));
-  if (!isNew && !added && !rank) {
+      !/county counts?|(?:how many|number of|more|fewer) counties/i.test(text)));
+  if (!isNew && !added && !rank && !followTrend) {
     if (!prior) return;
     const reply = text.trim().replace(/[?!.]+$/, "");
     const allIn = /^(?:they(?:’re|'re| are) )?(?:both|all)(?: (?:are )?in)? (.+)$/i.exec(reply);
@@ -636,12 +638,27 @@ export function countyComparisonQuestion(
   } else if (requested.length) {
     base.criteria = requested.length > 1 ? requested.map(measure => ({measure})) : undefined;
     base.measure = requested[0];
+    if (base.trend && prior?.measure?.key !== base.measure.key)
+      base.trend = { from: base.trend.from, to: base.trend.to };
     if (requested.includes(rentBurden) && /relative to|share of|percentage of/i.test(subject))
       base.guidance = "The housing desk measures rent burden. A lower percentage means fewer renter households spend at least 35% of income on rent.";
   }
-  if (trend || (prior?.trend && !isNew && years.length)) {
+  if (trend || (years.length === 2 && base.measure && !base.criteria)) {
     const sorted = years.sort();
-    base.trend = { from: sorted[0], to: sorted.at(1) };
+    const previous = base.trend;
+    const direction = /\b(?:drop(?:ped)?|fell|falling|declin(?:e|ed|ing)|decreas(?:e|ed|ing)|going down)\b/i.test(subject)
+      ? "decline" : /\b(?:gained|grew|grow(?:th|ing|n)?|increas(?:e|ed|ing)|rose|rising|going up)\b/i.test(subject)
+        ? "increase" : previous?.direction;
+    base.trend = {
+      from: sorted[0] ?? previous?.from,
+      to: sorted.length ? sorted[1] : previous?.to,
+      direction,
+      least: /\b(?:least|less|smallest)\b/i.test(subject) ? true
+        : /\b(?:largest|larger|biggest|greatest|more|most|faster|fastest)\b/i.test(subject) ? false : previous?.least,
+      amount: /\b(?:in dollars|dollar (?:increase|change|growth|decline)|by (?:dollar )?amount)\b/i.test(subject)
+        ? true : /\b(?:percent(?:age)?|faster|fastest)\b/i.test(subject) ? false : previous?.amount,
+    };
+    base.sort = undefined;
     base.year = undefined;
     if (sorted.length > 2) {
       base.trend = undefined;

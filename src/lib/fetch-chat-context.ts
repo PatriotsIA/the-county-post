@@ -120,7 +120,7 @@ const countyQuery = fields({
   sort: rank,
   alternative: optional(measure),
   criteria: optional(list(fields({ measure, direction: optional(oneOf(["lower", "higher"] as const)) }))),
-  trend: optional(fields({ from: optional(string), to: optional(string) })),
+  trend: optional(fields({ from: optional(string), to: optional(string), direction: optional(oneOf(["increase", "decline"] as const)), amount: optional(bool), least: optional(bool) })),
   rank,
   guidance: optional(string),
 });

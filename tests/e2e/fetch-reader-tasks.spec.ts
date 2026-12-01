@@ -49,7 +49,7 @@ for (const history of [true, false]) {
       await ask(page, "Is rent going up faster in Potter County or Randall County, Texas?");
       if (history) {
         await expect(d.getByText(/2019 to 2024.*Randall County had the larger increase/)).toBeVisible();
-        await expect(d.getByText(/Potter County, TX.*\+20%/)).toBeVisible();
+        await expect(d.getByRole("region", {name: "Potter County, TX"})).toContainText("+20%");
       } else {
         await expect(d.getByText(/one comparable year is 2024/)).toBeVisible();
       }

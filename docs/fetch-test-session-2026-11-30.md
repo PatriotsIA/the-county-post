@@ -120,3 +120,21 @@ Build 6 passed a 20-turn replay of the housing, navigation, weather, market and 
 The geography suite passed all 177 checks using controlled responses. It exercised every one of the 3,143 county editions and the 51 state-level editions. The hosted data checks above independently sampled real records. A separate saved-chat check caught a refresh losing the single-answer source panel. The regression test opens a saved GDP answer, requests an update and checks that its original source, county and year are still displayed.
 
 Build 7 (88fa0cf) passed the same 63 hosted reader-turn checks. Reopening from the Ohio edition restored the sorted Texas comparison. Refreshing the saved Potter County source answer also restored its source panel and original measure. All 186 release checks passed in Chromium, Firefox and mobile WebKit with retries disabled.
+
+## December 1 economic history checks
+
+Build 7 answered a King County GDP question about 2019 and 2024 with only the 2019 value. Asking “What years do you have?” after a Potter County GDP answer opened a news search. On build 8, the same questions returned both observations, their change, and the years available for the selected county series. A request for 1980 and 2024 identified the missing 1980 observation and showed the published 2024 figure.
+
+The following build 8 results were checked against separate reads of the County Post economic API. The checks compared the displayed values and change, original series link and all selectable years. Dollar figures below use Fetch’s display precision. It calculates the changes before rounding.
+
+| County and measure | 2020 | 2024 | Change |
+| --- | ---: | ---: | ---: |
+| Potter, TX · GDP in current dollars | $9.1B | $11.4B | +25.27% |
+| King, WA · Real GDP in chained 2017 dollars | $326.8B | $409.2B | +25.19% |
+| Orleans Parish, LA · Per capita personal income | $56,005 | $71,513 | +$15,508 |
+| Fresno, CA · Median household income | $61,401 | $74,244 | +$12,843 |
+| Wake, NC · Unemployment rate | 6.3% | 3.2% | −3.1 percentage points |
+
+At 320 by 500 pixels, a browser check resumed a saved Texas comparison from the Louisiana edition, refreshed its two real GDP figures and selected 2024 with the keyboard. Opening the year list moved focus to the selector. Choosing a year returned focus to the answer heading.
+
+All 19 new economic reader turns and 63 existing reader turns passed on hosted build 8 (79f7c92). All 177 geography checks passed using controlled responses. The final cross-browser release run passed 191 of 192 checks on its first attempt. The mobile WebKit backup-and-restore case hit its 30-second deadline during the concurrent geography run and passed three consecutive isolated runs at the same timeout. Physical phone and human screen-reader acceptance remain open.

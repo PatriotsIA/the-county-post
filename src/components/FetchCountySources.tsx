@@ -7,7 +7,7 @@ export function FetchCountySources({ measure, places, rows, year }: {
   year?: string;
 }) {
   return (
-    <section className="fetch-measure" aria-label={"Sources for " + measure}>
+    <section className="fetch-measure" aria-label={"Sources for " + measure + (year ? " in " + year : "")}>
       <h4>{measure}{year && " · " + year}</h4>
       <ul>
         {places.map((place, index) => {

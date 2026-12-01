@@ -1,4 +1,5 @@
 import type { FigureTopic } from "../lib/fetch-figure-help";
+import { countyTrend, matchingYears } from "../lib/fetch-county-trend";
 import { FetchCountySources } from "./FetchCountySources";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FetchCompoundFigures } from "./FetchCompoundFigures";
@@ -83,81 +84,6 @@ function groupSummary(rows: CountyFigure[], places: ComparisonPlace[], rank?: Co
   return overlaps ? summary + " The leading estimate’s margin of error overlaps another place’s estimate." : summary;
 }
 
-function matchingYears(series: CountySeries[]) {
-  return series[0].years
-    .filter((year) => {
-      const first = series[0].figure(year);
-      return (
-        first.basis &&
-        first.kind &&
-        series.every((s) => {
-          if (!s.years.includes(year)) return false;
-          const row = s.figure(year);
-          return row.value !== undefined && row.kind === first.kind && row.basis === first.basis;
-        })
-      );
-    })
-    .sort();
-}
-
-function trendSummary(
-  places: ComparisonPlace[],
-  series: CountySeries[],
-  requested: NonNullable<CountyComparison["trend"]>,
-) {
-  const shared = matchingYears(series);
-  const from = requested.from || shared[0],
-    to = requested.to || shared.at(-1);
-  if (!from || !to || from >= to || !shared.includes(from) || !shared.includes(to))
-    return (
-      <p>
-        A change comparison needs two matching published periods for all selected places
-        {requested.from
-          ? " covering " + [requested.from, requested.to].filter(Boolean).join(" to ")
-          : ""}. {shared.length === 1 ? "Their one comparable year is " + shared[0] + "." : ""}
-      </p>
-    );
-  const points = series.map((series) => [series.figure(from), series.figure(to)]);
-  const rate = points[0][0].kind === "percent";
-  if (!rate && points.some(([start]) => start.value! <= 0))
-    return <p>A percentage change needs a positive starting value in every selected place.</p>;
-  const changes = points.map(([start, end]) =>
-    rate ? end.value! - start.value! : ((end.value! - start.value!) / start.value!) * 100,
-  );
-  const unit = rate ? " percentage points" : "%";
-  const format = (n: number) =>
-    n.toLocaleString("en-US", { maximumFractionDigits: 2, signDisplay: "exceptZero" }) + unit;
-  const min = Math.min(...changes),
-    max = Math.max(...changes);
-  const leaders = places.filter((_, i) => Math.abs(changes[i] - (max > 0 ? max : min)) < 0.000001);
-  const names = leaders.map((p) => ("fips" in p ? p.displayName : p.name)).join(", ");
-  const incomplete = points.some((pair) => pair.some((r) => r.coverage !== undefined && r.coverage < 100));
-  return (
-    <div>
-      <p>
-        {from} to {to} ·{" "}
-        {incomplete
-          ? "Reporting coverage is incomplete, so a whole-county ranking is unavailable."
-          : Math.abs(max - min) < 0.000001
-            ? "All changed at the same rate."
-            : names +
-              " had the " +
-              (places.length === 2 ? "larger " : "largest ") +
-              (max > 0 ? "increase." : "decline.")}
-      </p>
-      {points.map(([start, end], i) => (
-        <p key={i}>
-          {label(places[i])} · {start.text} ({start.period}) to {end.text} ({end.period}) ·{" "}
-          {format(changes[i])}
-        </p>
-      ))}
-      {points.some((pair) => pair.some((row) => row.margin !== undefined)) && (
-        <p>These changes use survey estimates and carry sampling uncertainty.</p>
-      )}
-    </div>
-  );
-}
-
 function CountyFigures({
   places,
   measure,
@@ -167,6 +93,7 @@ function CountyFigures({
   onNavigate,
   finish,
   showLatest,
+  setTrendAmount,
   topic,
   reportCommonYear,
   annualRent,
@@ -182,6 +109,7 @@ function CountyFigures({
   setYear: (year?: string) => void;
   setOrder: (sort: "low" | "high") => void;
   showLatest: () => void;
+  setTrendAmount: (amount: boolean) => void;
   onNavigate: () => void;
   finish: (outcome: FetchOutcome) => void;
 }) {
@@ -208,26 +136,27 @@ function CountyFigures({
   }, [places, measure, attempt]);
 
   const series = places.map((p) => loaded[placeKey(p)]);
-  const rows = series.map((s) =>
+  const complete = query.slots.every(s => s.county || s.statewide);
+  const trend = query.trend && countyTrend(places, series, query.trend, complete && places.length >= 2);
+  const rows = trend?.to ? trend.end : series.map((s) =>
     s === null ? { text: "This place’s data is temporarily unavailable." } : s?.figure(year),
   );
-  const ready = rows.every((r) => r !== undefined);
+  const ready = series.every(s => s !== undefined);
   const failed = series.some((s) => s === null);
-  const outcome = series.every((s) => s === null)
+  const outcome = trend?.outcome ?? (series.every((s) => s === null)
     ? "unavailable"
     : rows.every((r) => r?.value !== undefined)
       ? "answer"
       : !failed && rows.every((r) => r?.value === undefined)
         ? "empty"
-        : "partial";
-  const complete = query.slots.every((s) => s.county || s.statewide);
+        : "partial");
   useEffect(() => {
     if (ready && complete) finish(outcome);
   }, [ready, complete, outcome, finish, query]);
   const years = [...new Set([...(year ? [year] : []), ...series.flatMap((s) => s?.years || [])])]
     .sort()
     .reverse();
-  const summary = ready && complete && places.length >= 2 && groupSummary(rows, places, query.rank);
+  const summary = !trend && rows.every(r => r !== undefined) && complete && places.length >= 2 && groupSummary(rows, places, query.rank);
   const comparableYear = !query.trend && complete && places.length >= 2 && series.every(s => s != null) &&
     rows.some(row => !row?.basis || row.basis !== rows[0]?.basis)
     ? matchingYears(series).at(-1) : undefined;
@@ -245,6 +174,14 @@ function CountyFigures({
     reportCommonYear(query, !showSources && comparableYear !== year ? comparableYear : undefined);
     return () => reportCommonYear(query);
   }, [query, comparableYear, year, showSources, reportCommonYear]);
+  if (showSources && trend) return (
+    <>
+      {[...new Set([trend.from, trend.to])].filter((y): y is string => !!y).map(y =>
+        <FetchCountySources key={y} measure={measure.label} places={places} rows={y === trend.from ? trend.start : trend.end} year={y} />
+      )}
+      {(!trend.from || !trend.to) && <p>{ready ? trend.summary : "Checking the published periods…"}</p>}
+    </>
+  );
   if (showSources) return <FetchCountySources measure={measure.label} places={places} rows={rows} year={year} />;
   return (
     <section className="fetch-measure">
@@ -252,9 +189,13 @@ function CountyFigures({
         {measure.label}
         {year && ` · ${year}`}
       </h4>
-      {query.trend && ready && (
+      {trend && ready && (
         <>
-          {complete && places.length >= 2 && series.every((s) => s != null) && trendSummary(places, series, query.trend)}
+          <p>{trend.from && trend.to && trend.from !== trend.to && trend.from + " to " + trend.to + " · "}{trend.summary}</p>
+          {trend.hasMargin && <p>These changes use survey estimates and carry sampling uncertainty.</p>}
+          {trend.start.some(row => row?.kind === "currency") && <button onClick={() => setTrendAmount(!query.trend?.amount)}>
+            {query.trend?.amount ? "Compare percentage changes" : "Compare dollar changes"}
+          </button>}
           <button onClick={showLatest}>
             Compare latest {measure.key === "median-gross-rent" ? "rents" : "figures"}
           </button>
@@ -286,7 +227,7 @@ function CountyFigures({
           Try again
         </button>
       )}
-      {displayed.map(({place: c, row}) => {
+      {displayed.map(({place: c, row}, index) => {
         const path =
           "fips" in c
             ? "/" +
@@ -299,15 +240,15 @@ function CountyFigures({
           <section key={placeKey(c)} aria-label={label(c)}>
             <h4>{label(c)}</h4>
             <p>
-              {query.trend && row?.value !== undefined && "Latest figure · "}
-              {row ? (
+              {trend?.lines[index] || (row ? (
                 <>
+                  {trend && !trend.to && row.value !== undefined && "Latest published figure · "}
                   <strong>{row.text}</strong>
                   {row.period && " · " + row.period}
                 </>
               ) : (
                 "Checking the published figures…"
-              )}
+              ))}
             </p>
             {(topic === "margin" || topic === "reliability") && row?.value !== undefined && row.kind && row.margin !== undefined && (
               <p>Range using the published margin: {formatAtlasValue(row.value - row.margin, row.kind, row.unit)} to {formatAtlasValue(row.value + row.margin, row.kind, row.unit)}.</p>
@@ -465,6 +406,7 @@ export function FetchCountyComparison({
           places={places}
           measure={query.measure}
           query={query}
+          setTrendAmount={amount => update({ ...query, trend: { ...query.trend, amount } })}
           showLatest={() => update({ ...query, year: undefined, trend: undefined })}
           setOrder={sort => update({ ...query, sort, rank: sort, guidance: undefined })}
           setYear={(year) => update({ ...query, year })}
