@@ -4,6 +4,10 @@ Fetch runs on loopback Vite or an explicitly enabled preview build. The front en
 
 A Fetch navigation opens the relevant section and moves keyboard focus to the requested item. A blue and red pulse and the running collie mark it for just under five seconds. Escape dismisses the marker. Readers who prefer reduced motion see a steady outline and a still collie.
 
+For a county statistic, economic figure, weather report or market quote, choose **Source, date and units** or ask “Where did that number come from?” to inspect the record in the answer. With comparable county figures, choose **Lowest first** or **Highest first**, then say “Open the second result” or “Take me to the cheapest one.” A tie gives the reader a choice of places. Different reporting periods, missing values and incomplete crime coverage prevent an overall ranking.
+
+For two counties with comparable median monthly rents, **Show yearly rent difference** multiplies the monthly gap by 12. “Which has the cheaper rent relative to income?” compares the published share of renter households spending at least 35% of income on rent. These two questions can give different answers.
+
 ## Content map
 
 | Reader request | Where the site gets it | Fetch behavior and coverage |

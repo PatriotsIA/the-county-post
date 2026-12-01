@@ -57,6 +57,8 @@ for (const history of [true, false]) {
       await expect(d.getByText(/higher published figure by \$100/)).toBeVisible();
       await ask(page, "Where is rent cheaper, Potter County in Texas or Randall County in Texas?");
       await expect(d.getByText("Potter County, TX has the lower published figure by $100.")).toBeVisible();
+      await ask(page, "How much more would that be per year?");
+      await expect(d.getByText(/\$100 × 12 = \$1,200/)).toBeVisible();
     },
   );
 }
@@ -338,6 +340,10 @@ test("steer and heifer questions use the requested USDA weight band and guide to
   await ask(page, "How much are 525 pound heifers going for?");
   await expect(d.getByText(/Heifers 500–549 lb.*355.00 per 100 lb.*Test auction.*11\/16\/2026/)).toBeVisible();
   await expect(d.getByText(/Last available USDA report/)).toBeVisible();
+  await ask(page, "Is that per head or per hundred pounds?");
+  await expect(d.getByRole("region", { name: "Source, date and units" })).toContainText("100 pounds of live weight");
+  await expect(d.getByText(/Heifers 500–549 lb.*355.00 per 100 lb.*Test auction.*11\/16\/2026/)).toBeVisible();
+  await d.getByRole("button", { name: "Back to the answer" }).click();
   await expect(d.getByText(/412.33/)).toHaveCount(0);
   await ask(page, "What are steers bringing per 100 lb?");
   await expect(d.getByText(/Steers 500–549 lb.*412.33/)).toBeVisible();
@@ -989,4 +995,19 @@ test("school board searches distinguish local trustees from College Board and st
   await expect(d.getByRole("link", { name: /Road closed|testing calendar/ })).toHaveCount(0);
   await ask(page, "How do I find my past chats?");
   await expect(d.getByRole("button", { name: "New chat", exact: true })).toBeVisible();
+});
+
+test("plain housing and newsroom requests offer a relevant next action", async ({ page }) => {
+  const d = await open(page);
+  await ask(page, "I'm trying to find a cheaper place to live near Amarillo. What can you show me?");
+  await expect(d.getByRole("button", { name: "See median rents" })).toBeVisible();
+  await expect(d.getByRole("button", { name: "Browse local listings" })).toBeVisible();
+  await ask(page, "Median rents please");
+  await expect(d.getByRole("region", {name: "Potter County, TX"})).toBeVisible();
+  await expect(d.getByRole("region", {name: "Randall County, TX"})).toBeVisible();
+  await ask(page, "Where do I go to tell the paper about something that happened in my town?");
+  const potter = d.getByRole("button", {name: "Open Submit A Story · Potter County"});
+  await expect(d.getByRole("button", {name: "Open Submit A Story · Randall County"})).toBeVisible();
+  await potter.click();
+  await expect(page).toHaveURL(/\/texas\/potter\/submit$/);
 });

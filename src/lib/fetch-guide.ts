@@ -8,6 +8,7 @@ import type { FetchDesk, FetchIntent } from "../data/fetch-guide";
 import { subjectGroups, subjectPages, topicSections } from "../data/subjects";
 import { recalledStory, schoolClosure } from "./fetch-text-match";
 import { atlasTopic } from "./fetch-atlas-topics";
+import { rentBurden } from "./fetch-survey-measures";
 
 const aliases: [FetchIntent, RegExp][] = [
   ["tour", /\b(tour|tutorial|walkthrough|show me around|how (?:do i|to) use)\b/i],
@@ -90,7 +91,7 @@ export function localIntent(question: string) {
   )
     return "newsletter";
   if (
-    /\b(?:submit|send|share|pitch|report) (?:in |you |the paper |the editor )?(?:my |a |an |this |our |the )?(?:story|article|tip|news tip|story idea)\b|\b(?:tell|contact) (?:the |your )?(?:newsroom|editor)\b/i.test(
+    /\b(?:submit|send|share|pitch|report) (?:in |you |the paper |the editor )?(?:my |a |an |this |our |the )?(?:story|article|tip|news tip|story idea)\b|\b(?:tell|contact) (?:the |your )?(?:newsroom|editor)\b|\b(?:tell|contact) (?:the |your )?(?:paper|newspaper) about\b/i.test(
       question,
     )
   )
@@ -162,7 +163,7 @@ export function replyOption(text: string, options: DeskOption[]) {
   const ordinal = ["first", "second", "third"].indexOf(reply);
   if (ordinal >= 0 || /^[1-3]$/.test(reply)) return options[ordinal >= 0 ? ordinal : Number(reply) - 1];
   const synonyms: Partial<Record<FetchDesk, RegExp>> = {
-    data: /^(?:numbers|figures|statistics|data)$/,
+    data: /^(?:numbers|figures|statistics|data|rents?|median rents?|rental costs)$/,
     articles: /^(?:news|stories|reporting|articles)$/,
     notices: /^(?:official )?notices$/,
     classifieds: /^(?:(?:local )?listings|classifieds|sell something)$/,
@@ -173,7 +174,12 @@ export function replyOption(text: string, options: DeskOption[]) {
 }
 
 export function deskOptions(question: string): DeskOption[] {
-  if (recalledStory.test(question)) return [];
+  if (recalledStory.test(question) || rentBurden.pattern.test(question)) return [];
+  if (/\b(?:cheaper|affordable|less expensive) (?:place|places) to live\b/i.test(question))
+    return [
+      { desk: "data", label: "See median rents", query: "median gross rent" },
+      { desk: "classifieds", label: "Browse local listings", query: "housing listings" },
+    ];
   // These topics have both editorial coverage and a separate public-data or service desk.
   // Specific requests ("median rent", "articles about rent") keep their normal direct route.
   if (
