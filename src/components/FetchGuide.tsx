@@ -862,6 +862,16 @@ export default function FetchGuide({
       setView({ mode: "compareCounties", query: { ...view.query, year: offer.year } });
       return;
     }
+    // A conversational "okay" is also a town in Oklahoma. Keep the answer on
+    // screen unless the reader is actually filling in a state or accepting an offer.
+    if (acceptsComparisonOffer(question) &&
+        ((view.mode === "compare" && view.query.places.length > 1 && question !== "OK") ||
+         (view.mode === "compareCounties" && !view.query.alternative && view.query.slots.every(slot => slot.county || slot.statewide)))) {
+      const guidance = "You can ask for another measure, add a place, or check the sources for this comparison.";
+      if (view.mode === "compare") setView({ mode: "compare", query: { ...view.query, guidance } });
+      else setView({ mode: "compareCounties", query: { ...view.query, guidance } });
+      return;
+    }
     if ((view.mode === "compare" && view.query.metrics.length && view.query.places.length) ||
         (view.mode === "compareCounties" && view.query.measure && view.query.slots.some(slot => slot.county || slot.statewide))) {
       const topic = requestedFigureHelp(question);

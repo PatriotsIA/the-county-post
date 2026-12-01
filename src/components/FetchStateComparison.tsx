@@ -29,6 +29,7 @@ export function FetchStateComparison({
   return (
     <section className="fetch-answer fetch-comparison">
       <h3>Compare states</h3>
+      {query.guidance && <p>{query.guidance}</p>}
       {(!metrics.length || !places.length) && <p>Choose states and a measure, or ask “Compare rent and income in Texas, Oklahoma and Kansas.”</p>}
       {places.length > 0 &&
         stateMeasures
@@ -213,7 +214,6 @@ export function FetchStateComparison({
           </div>
         ))}
       </div>
-      {query.guidance && <p>{query.guidance}</p>}
       <label>
         Measure
         <select
