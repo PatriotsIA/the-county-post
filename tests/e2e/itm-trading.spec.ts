@@ -253,10 +253,11 @@ test("Stan's contact areas put red text links before blue call links across scre
 
 test("Stan's op-ed section contains only his articles, newest first, on desktop and mobile", async ({ page }) => {
   const titles = [
+    "This billionaire bought Nvidia in anticipation of Jensen Huang’s return — and warns the S&P 500 could fall by a third",
     "Biggest Single Day Wipeout in U.S. Stock Market History (Over $2 Trillion Lost in first hour of trading)",
     "Is the Global AI Bubble Popping?",
   ];
-  const paths = ["/op-eds/stock-market-wipeout-ai-debt", "/op-eds/is-the-global-ai-bubble-popping"];
+  const paths = ["/op-eds/jim-mellon-nvidia-sp-500", "/op-eds/stock-market-wipeout-ai-debt", "/op-eds/is-the-global-ai-bubble-popping"];
   for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/itm-trading#stan-op-eds");
@@ -266,9 +267,9 @@ test("Stan's op-ed section contains only his articles, newest first, on desktop 
     await page.getByRole("navigation", { name: "ITM Trading page sections" }).getByRole("link", { name: "Stan’s Op-Eds", exact: true }).click();
     await expect(page).toHaveURL(/#stan-op-eds$/);
     await expect(section.getByRole("heading", { level: 2 })).toBeInViewport();
-    await expect(section.getByRole("listitem")).toHaveCount(2);
+    await expect(section.getByRole("listitem")).toHaveCount(titles.length);
     await expect(section.getByRole("heading", { level: 3 })).toHaveText(titles);
-    await expect(section.locator("time")).toHaveText(["November 5, 2026", "November 2, 2026"]);
+    await expect(section.locator("time")).toHaveText(["November 30, 2026", "November 5, 2026", "November 2, 2026"]);
     for (let index = 0; index < paths.length; index++) {
       await expect(section.getByRole("link").nth(index)).toHaveAttribute("href", paths[index]);
     }
@@ -278,7 +279,9 @@ test("Stan's op-ed section contains only his articles, newest first, on desktop 
     await section.getByRole("link").nth(index).click();
     await expect(page).toHaveURL(new RegExp(`${paths[index]}$`));
     await expect(page.getByRole("heading", { level: 1, name: titles[index], exact: true })).toBeVisible();
-    await expect(page.locator(".editorial-op-ed-byline")).toHaveText("By Stan Roberts, ITM Trading");
+    await expect(page.locator(".editorial-op-ed-byline")).toHaveText(index === 0
+      ? "Submitted by Stan Roberts, ITM Trading · Reporting by Jules Rimmer, MarketWatch"
+      : "By Stan Roberts, ITM Trading");
   }
 });
 

@@ -9,7 +9,7 @@ import { Seo } from "./Seo";
 import "./ItmTrading.css";
 
 const stanOpEds = countyPostOpEds
-  .filter(article => article.authorName === "Stan Roberts" && article.category === "Opinion")
+  .filter(article => article.category === "Opinion" && (article.authorName === "Stan Roberts" || article.submittedBy === "Stan Roberts"))
   .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 const opEdDate = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Chicago" });
 
@@ -52,7 +52,7 @@ export function ItmTrading() {
     </section>
 
     <section id="stan-op-eds" className="itm-op-eds" aria-labelledby="stan-op-eds-title">
-      <header className="itm-section-heading"><div><p className="kicker">The County Post · Opinion</p><h2 id="stan-op-eds-title">Op-eds by Stan Roberts</h2><p>Read Stan’s latest columns for The County Post.</p></div></header>
+      <header className="itm-section-heading"><div><p className="kicker">The County Post · Opinion</p><h2 id="stan-op-eds-title">Op-eds by Stan Roberts</h2><p>Read Stan’s columns and the reporting he shares with The County Post.</p></div></header>
       <ol className="itm-op-ed-list">
         {stanOpEds.map(article => (
           <li key={article.id}>

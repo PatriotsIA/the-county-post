@@ -6,6 +6,7 @@ export type CountyPostOpEd = {
   id: string; slug: string; path: string; category: string; title: string; deck: string;
   byline: string; publishedAt: string; paragraphs: readonly string[]; authorBio: string;
   authorName?: string;
+  submittedBy?: string;
   source?: string;
   document?: { href: string; label: string };
   authorLink?: { path: string; label: string };
@@ -387,8 +388,35 @@ export const fionaOpEd = {
   authorBio: "Kristin Griswold is a contributor to The County Post. The views expressed in this column are those of the author.",
 } as const;
 
+// Submitted by Stan Roberts to the national desk on November 30, 2026.
+export const mellonNvidiaOpEd = {
+  id: "county-post-op-ed-jim-mellon-nvidia-sp-500",
+  slug: "jim-mellon-nvidia-sp-500",
+  path: "/op-eds/jim-mellon-nvidia-sp-500",
+  category: "Opinion",
+  title: "This billionaire bought Nvidia in anticipation of Jensen Huang’s return — and warns the S&P 500 could fall by a third",
+  deck: "Stan Roberts of ITM Trading shares Jules Rimmer’s MarketWatch report on why Jim Mellon bought Nvidia while warning investors about U.S. stocks.",
+  byline: "Submitted by Stan Roberts, ITM Trading · Reporting by Jules Rimmer, MarketWatch",
+  authorName: "Jules Rimmer",
+  submittedBy: "Stan Roberts",
+  source: "ITM Trading · via MarketWatch",
+  publishedAt: "2026-11-30T22:02:14.027Z",
+  paragraphs: [
+    "If you want a happy Christmas don’t have all your money into U.S. stocks, advises billionaire Jim Mellon.",
+    "Shortly before the announcement of Jensen Huang’s dramatic return to Nvidia Monday, the investor Jim Mellon was interviewed for a podcast and lamenting his short-term bet buying Nvidia stock last week: “It was foolish of me to try and catch a falling knife.”",
+    "Fast forward barely two hours and the explanation Mellon gave for buying Nvidia — “there’s a possibility Jensen Huang goes back to Nvidia in which case there could be a massive short squeeze, it makes real money” — was looking prophetic. As was his follow-up remark: “It’s a 50/50 possibility and one would think the share price will go up 20% straight away.”",
+    "“If you want to have a happy Christmas, I wouldn’t be shoving all your money into U.S. stocks at this point,” he warns. Mellon thinks the recent listings of SpaceX represent the peak of the market and said he put on a short position on the space-exploration company.",
+    "He cannot understand why investors would buy high-risk stocks like Oracle when their bonds are offering yields north of 15%.",
+    "The massive capital-expenditure outlay of the hyper-scalers is the most obvious reason why Mellon is bearish on the artificial-intelligence sector, but he had some negative things to say about the overly optimistic assumptions of the whole sector.",
+    "Regarding Anthropic in particular, and CEO Dario Amodei’s boast that AI would cure all diseases in the next decade, Mellon was scathing: “It’s like listening to an elementary school child talking about something he doesn’t really know anything about.”",
+    "[Read the original report by Jules Rimmer at MarketWatch](https://www.marketwatch.com/story/this-billionaire-bought-nvidia-in-anticipation-of-jensen-huangs-return-and-warns-the-s-p-500-could-fall-by-a-third-dcff9489)",
+  ],
+  authorBio: "Stan Roberts is a Senior Analyst at ITM Trading, a sponsor of The County Post.",
+  authorLink: { path: ITM_TRADING_PATH, label: "More from Stan Roberts & ITM Trading" },
+} as const;
+
 // /gop stays pinned first; the remaining articles are newest first on every opinion desk.
-export const countyPostOpEds: readonly CountyPostOpEd[] = [potterGopSuitOpEd, fionaOpEd, piaEventsOpEd,stockMarketWipeoutOpEd, midtermsOpEd, globalAiBubbleOpEd, paxtonRallyOpEd, enoughAboutTheOtherGuyOpEd, texasMailerOpEd, millennialVoiceOpEd, dataCentersOpEd];
+export const countyPostOpEds: readonly CountyPostOpEd[] = [potterGopSuitOpEd, mellonNvidiaOpEd, fionaOpEd, piaEventsOpEd,stockMarketWipeoutOpEd, midtermsOpEd, globalAiBubbleOpEd, paxtonRallyOpEd, enoughAboutTheOtherGuyOpEd, texasMailerOpEd, millennialVoiceOpEd, dataCentersOpEd];
 
 export const featuredCountyPostOpEds: NewsFeedItem[] = countyPostOpEds.map((article) => ({
   id: article.id,
