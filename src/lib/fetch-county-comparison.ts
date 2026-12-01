@@ -90,6 +90,9 @@ export type CountySlot = {
 export const placeKey = (place: ComparisonPlace) => ("fips" in place ? place.fips : place.slug);
 export const placeLabel = (place: ComparisonPlace) =>
   "fips" in place ? place.displayName + ", " + place.state.abbr : place.name;
+export const comparisonPath = (place: ComparisonPlace, measure: Measure) => "fips" in place
+  ? "/" + place.state.slug + "/" + place.slug + ("domain" in measure ? "/data/" + measure.domain : "/economic-data")
+  : "/" + place.slug;
 export type CountyComparison = {
   slots: CountySlot[];
   criteria?: { measure: Measure; direction?: "lower" | "higher" }[];

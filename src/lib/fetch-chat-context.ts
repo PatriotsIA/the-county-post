@@ -172,7 +172,8 @@ function viewFrom(v: unknown): FetchView {
         })(r.query),
       };
     case "compareCounties":
-      return { mode: r.mode, topic: optional(oneOf(figureTopics))(r.topic), annualRent: optional(bool)(r.annualRent), query: countyQuery(r.query) };
+      return { mode: r.mode, topic: optional(oneOf(figureTopics))(r.topic), annualRent: optional(bool)(r.annualRent), query: countyQuery(r.query),
+        choices: optional(fields({ reason: oneOf(["name", "tie"] as const), places: nonempty(v => byFips.get(string(v)) ?? state(v)) }))(r.choices) };
     case "place":
       return {
         mode: r.mode,

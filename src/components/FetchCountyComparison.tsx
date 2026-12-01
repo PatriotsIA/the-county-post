@@ -1,6 +1,7 @@
 import type { FigureTopic } from "../lib/fetch-figure-help";
 import { countyTrend, matchingYears } from "../lib/fetch-county-trend";
 import { FetchCountySources } from "./FetchCountySources";
+import type { ResultChoices } from "../lib/fetch-comparison-followup";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FetchCompoundFigures } from "./FetchCompoundFigures";
 import { Link } from "react-router-dom";
@@ -9,6 +10,7 @@ import { getStateBySlug, states } from "../data/states";
 import { formatAtlasValue } from "../lib/county-atlas-format";
 import {
   comparisonSeries,
+  comparisonPath,
   placeKey,
   placeLabel as label,
   type ComparisonPlace,
@@ -165,7 +167,7 @@ function CountyFigures({
     r.kind === rows[0]?.kind && (r.coverage === undefined || r.coverage >= 100));
   const canOrder = comparable || !!trend?.ranking;
   const entries = places.map((place, i) => ({
-    place, row: rows[i], line: trend?.lines[i], hasFigure: rows[i]?.value !== undefined || trend?.start[i]?.value !== undefined,
+    place, row: rows[i], line: trend?.lines[i], loading: series[i] === undefined, hasFigure: rows[i]?.value !== undefined || trend?.start[i]?.value !== undefined,
     value: trend ? trend.ranking?.changes[i] : rows[i]?.value,
   }));
   const descending = query.sort === "high";
@@ -232,17 +234,10 @@ function CountyFigures({
           Try again
         </button>
       )}
-      {displayed.map(({place: c, row, line, value, hasFigure}) => {
+      {displayed.map(({place: c, row, line, value, hasFigure, loading}) => {
         const atExtreme = (limit?: number) => canOrder && value !== undefined && limit !== undefined &&
           (trend ? Math.abs(value - limit) < 1e-8 : value === limit);
-        const path =
-          "fips" in c
-            ? "/" +
-              c.state.slug +
-              "/" +
-              c.slug +
-              ("domain" in measure ? "/data/" + measure.domain : "/economic-data")
-            : "/" + c.slug;
+        const path = comparisonPath(c, measure);
         const history = "fips" in c && "series" in measure && periods.length
           ? new URLSearchParams({ series: measure.series, years: periods.join(",") }).toString() : "";
         return (
@@ -281,6 +276,7 @@ function CountyFigures({
               data-fetch-winner={(trend ? trend.ranking?.leaders.includes(c) : atExtreme(query.rank === "low" ? lowest : highest)) || undefined}
               data-fetch-fastest={trend?.ranking?.fastest.includes(c) || undefined}
               data-fetch-available={hasFigure || undefined}
+              data-fetch-loading={loading || undefined}
               data-fetch-target={
                 hasFigure && "fips" in c
                   ? "domain" in measure
@@ -313,6 +309,8 @@ function CountyFigures({
 
 export function FetchCountyComparison({
   query,
+  choices,
+  chooseResult,
   topic,
   reportCommonYear,
   annualRent,
@@ -322,6 +320,8 @@ export function FetchCountyComparison({
   finish,
 }: {
   query: CountyComparison;
+  choices?: ResultChoices;
+  chooseResult: (place: ComparisonPlace) => void;
   topic?: FigureTopic;
   annualRent?: boolean;
   showAnnualRent: () => void;
@@ -345,6 +345,10 @@ export function FetchCountyComparison({
   const unresolved = query.slots.some((s) => !s.county && !s.statewide);
   const [editing, setEditing] = useState<CountySlot>();
   const editField = useRef<HTMLSelectElement>(null);
+  const firstChoice = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (choices) firstChoice.current?.focus();
+  }, [choices]);
   useEffect(() => {
     if (editing) editField.current?.focus();
   }, [editing]);
@@ -360,6 +364,15 @@ export function FetchCountyComparison({
     <section className="fetch-answer fetch-comparison">
       <h3>{mixed ? "Compare states and counties" : "Compare counties"}</h3>
       {query.guidance && <p>{query.guidance}</p>}
+      {choices && <div role="group" aria-label="Choose a comparison result">
+        <p>{choices.reason === "tie" ? "These places tie." : "That name matches several results."} {choices.places.map(label).join(", ")}.</p>
+        <p>Choose a place below, or reply with its name, state or number.</p>
+        <div className="fetch-actions">{choices.places.map((place, index) =>
+          <button key={placeKey(place)} ref={index === 0 ? firstChoice : undefined} onClick={() => chooseResult(place)}>
+            {index + 1}. {label(place)}
+          </button>
+        )}</div>
+      </div>}
       {query.alternative && <button onClick={() => chooseMeasure(query.alternative)}>Compare {query.alternative.label}</button>}
       {unresolved && (
         <p>For each missing place, type its name and state or use the choices below.</p>

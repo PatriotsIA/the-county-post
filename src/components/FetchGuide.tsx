@@ -41,14 +41,14 @@ import { FetchAnswer, ResultLinks, type AnswerRequest } from "./FetchAnswer";
 import { tourLessons, tourTitles, type TourGuide } from "../data/fetch-lessons";
 import { atlasTopic, publishedMeasureQuestion } from "../lib/fetch-atlas-topics";
 import { comparisonQuestion, explicitStateList, type Comparison } from "../lib/fetch-state-comparison";
-import { addCountiesToStateComparison, countyComparisonQuestion, placeLabel, type CountyComparison } from "../lib/fetch-county-comparison";
+import { addCountiesToStateComparison, countyComparisonQuestion, comparisonPath, placeLabel, type CountyComparison } from "../lib/fetch-county-comparison";
 import { FetchCountyComparison } from "./FetchCountyComparison";
 import { FetchStateComparison } from "./FetchStateComparison";
 import { FetchDirectory } from "./FetchDirectory";
 import collie from "../assets/fetch-collie.webp";
 import running from "../../CPCollieRunning.gif";
 
-import { requestedSort, requestedResult, acceptsComparisonOffer, placeCorrection, removalName } from "../lib/fetch-comparison-followup";
+import { requestedSort, requestedResult, resultChoiceReply, matchesResultName, type ResultChoices, acceptsComparisonOffer, placeCorrection, removalName } from "../lib/fetch-comparison-followup";
 import { guideTo, pendingArrival } from "../lib/fetch-navigation";
 
 import { FetchChatHistory, FetchSavedTurn, FetchTranscript } from "./FetchChatHistory";
@@ -92,7 +92,7 @@ export type FetchView =
   | { mode: "cityCrime"; choices: CityArea[][]; question: string }
   | { mode: "browse" }
   | { mode: "compare"; query: Comparison; topic?: FigureTopic }
-  | { mode: "compareCounties"; query: CountyComparison; topic?: FigureTopic; annualRent?: boolean }
+  | { mode: "compareCounties"; query: CountyComparison; topic?: FigureTopic; annualRent?: boolean; choices?: ResultChoices }
   | TourView
   | { mode: "answer"; lookup: AnswerRequest; recordDetails?: boolean }
   | {
@@ -434,7 +434,8 @@ export default function FetchGuide({
     else {
       beginTurn();
       setLastQuestion(previous.question);
-      setView({ ...view });
+      setView(view.mode === "compareCounties" && view.choices
+        ? { ...view, choices: undefined, query: { ...view.query, guidance: undefined } } : { ...view });
     }
     setUpdatedFrom(previous);
   }
@@ -506,7 +507,7 @@ export default function FetchGuide({
       (next.mode === "cityCrime" && next.choices.some((options) => options.length > 1)) ||
       (next.mode === "compare" && (!next.query.metrics.length || !next.query.places.length)) ||
       (next.mode === "compareCounties" &&
-        (!next.query.measure ||
+        (next.choices || !next.query.measure ||
           next.query.slots.some((s) => !s.county && !s.statewide) ||
           new Set(next.query.slots.map(s => s.county || s.statewide)).size < 2)) ||
       next.mode === "options" ||
@@ -869,36 +870,64 @@ export default function FetchGuide({
     if (view.mode === "compareCounties") {
       const sort = requestedSort(question, !!view.query.trend);
       const requested = requestedResult(question);
-      const namedPlaces = typeof requested === "object" ? view.query.slots.flatMap(({county, statewide}) =>
-        county && namesCounty(requested.name, county) ? [placeLabel(county)] :
-          statewide && getExactSearchState(requested.name) === statewide ? [placeLabel(statewide)] : []) : [];
-      const target = typeof requested === "object" && !namedPlaces.length ? undefined : requested;
+      const places = view.query.slots.flatMap(slot => slot.county || slot.statewide || []);
+      const offered = view.choices && resultChoiceReply(question, view.choices);
+      if (offered && view.choices && offered.length !== 1) {
+        setView({
+          ...view,
+          choices: offered.length ? { ...view.choices, places: offered } : view.choices,
+          query: { ...view.query, guidance: offered.length ? undefined : "That choice isn’t on the list." },
+        });
+        return;
+      }
+      const named = typeof requested === "object" ? places.filter(place => matchesResultName(place, requested.name)) : [];
+      const target = offered ?? (typeof requested === "object" ? (named.length ? named : undefined) : requested);
       const annualRent = /^(?:what(?:[’']s| is) the (?:annual|yearly) (?:rent )?difference|(?:and )?per year)[?!.]*$/i.test(question) || /^(?:how much (?:more|less) (?:would|does) (?:that|it) (?:be|cost)|what(?:'s| is) the (?:rent )?difference) (?:per year|a year|annually)[?!.]*$/i.test(question);
       if (sort || target !== undefined || annualRent) {
         const query = view.query;
         let guidance: string | undefined;
+        let choices: ResultChoices | undefined;
         if (!query.measure || query.criteria || (query.trend && annualRent)) guidance = annualRent
           ? "Choose median monthly gross rent for two counties to calculate a yearly difference."
           : "Choose one measure and one period to order the places.";
         else if (target !== undefined) {
+          if (historyPage === "transcript" && view.choices && Array.isArray(target) && target.length === 1) {
+            const place = target[0];
+            const path = comparisonPath(place, query.measure);
+            const saved = transcript?.turns.at(-1)?.links.find(link =>
+              link.href.split(/[?#]/, 1)[0] === path && (!("fips" in place) || link.targetId));
+            if (saved) {
+              updateView({ ...view, choices: undefined, query: { ...query, guidance: undefined } });
+              go({ to: saved.href, targetId: saved.targetId, label: saved.label });
+              return;
+            }
+          }
           const links = Array.from(liveContent.current?.querySelectorAll<HTMLAnchorElement>("a[data-fetch-result]") || []);
-          const matches = typeof target === "object" ? links.filter(a => namedPlaces.includes(a.dataset.fetchResult || ""))
+          const labels = new Set(Array.isArray(target) ? target.map(placeLabel) : []);
+          const matches = Array.isArray(target) ? links.filter(a => labels.has(a.dataset.fetchResult || ""))
             : typeof target === "string"
             ? links.filter(a => a.hasAttribute("data-fetch-" + target))
             : [links.at(target)].filter((a): a is HTMLAnchorElement => !!a);
           if (matches.length === 1 && matches[0].dataset.fetchAvailable) {
+            if (view.choices) updateView({ ...view, choices: undefined, query: { ...query, guidance: undefined } });
             finish("navigation");
             matches[0].click();
             return;
           }
-          guidance = matches.length > 1
-            ? (typeof target === "object" ? "That name matches several results: " : "These places tie: ") +
-              matches.map(a => a.dataset.fetchResult).join(", ") + ". Choose a data link below or type “Open” followed by the county and state."
-            : target === "winner" || target === "fastest"
-              ? "There’s no single ranked result for that request. Check the comparison below or open a county’s data link."
-              : "I need a displayed, comparable result for that choice. Check the figures and their periods below.";
+          if (matches.length > 1) {
+            const byLabel = new Map(places.map(place => [placeLabel(place), place]));
+            choices = {
+              reason: Array.isArray(target) ? "name" : "tie",
+              places: matches.flatMap(link => byLabel.get(link.dataset.fetchResult || "") || []),
+            };
+          } else if (offered !== undefined) {
+            choices = view.choices;
+            guidance = matches[0]?.dataset.fetchLoading ? "Fetch is still checking that figure. Choose it again in a moment." : "That figure is unavailable.";
+          } else guidance = target === "winner" || target === "fastest"
+            ? "There’s no single ranked result for that request. Check the comparison below or open a county’s data link."
+            : "I need a displayed, comparable result for that choice. Check the figures and their periods below.";
         }
-        setView({ mode: "compareCounties", annualRent, query: { ...query, sort: sort || query.sort, rank: sort || query.rank, guidance } });
+        setView({ mode: "compareCounties", choices, annualRent, query: { ...query, sort: sort || query.sort, rank: sort || query.rank, guidance } });
         return;
       }
     }
@@ -921,7 +950,9 @@ export default function FetchGuide({
         (view.mode === "compareCounties" && view.query.measure && view.query.slots.some(slot => slot.county || slot.statewide))) {
       const topic = requestedFigureHelp(question);
       if (topic || (view.topic && /^(?:show (?:me )?(?:the |my )?(?:figures|numbers|comparison)(?: again)?|back to (?:the |my )?(?:figures|comparison))[.!?]*$/i.test(question))) {
-        setView({ ...view, topic });
+        setView(view.mode === "compareCounties" && view.choices
+          ? { ...view, choices: undefined, query: { ...view.query, guidance: undefined }, topic }
+          : { ...view, topic });
         panel.current?.querySelector(".fetch-content")?.scrollTo({top: 0});
         if (view.mode === "compareCounties") finish("answer");
         return;
@@ -1814,6 +1845,8 @@ export default function FetchGuide({
             {(open || keepResults) && view.mode === "compareCounties" && (
               <FetchCountyComparison
                 topic={view.topic}
+                choices={view.choices}
+                chooseResult={place => ask("Open " + placeLabel(place))}
                 annualRent={view.annualRent}
                 showAnnualRent={() => ask("What is the yearly rent difference?")}
                 reportCommonYear={reportCommonYear}
