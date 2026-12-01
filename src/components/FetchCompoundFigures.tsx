@@ -1,3 +1,4 @@
+import { FetchCountySources } from "./FetchCountySources";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -12,11 +13,13 @@ import type { FetchOutcome } from "../lib/fetch-content";
 
 export function FetchCompoundFigures({
   places,
+  showSources,
   query,
   onNavigate,
   finish,
 }: {
   places: ComparisonPlace[];
+  showSources: boolean;
   query: CountyComparison;
   onNavigate: () => void;
   finish: (o: FetchOutcome) => void;
@@ -50,6 +53,10 @@ export function FetchCompoundFigures({
     return () => controller.abort();
   }, [query, criteria, places, finish, attempt]);
   if (result?.query !== query) return <p role="status">Checking the figures for each place…</p>;
+  if (showSources) return criteria.map(({ measure }, index) => (
+    <FetchCountySources key={measure.key} measure={measure.label} places={places}
+      rows={result.rows.map(row => row[index])} year={query.year} />
+  ));
   const conditional = criteria.every((c) => c.direction);
   const comparisons = result.rows.map((cells) =>
     cells.map((cell, index) => {

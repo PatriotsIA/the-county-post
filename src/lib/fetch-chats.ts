@@ -189,7 +189,7 @@ export function captureAnswer(container: HTMLElement) {
       !(node instanceof HTMLElement) ||
       node.hidden ||
       node.matches(
-        "script,style,svg,select,input,.fetch-question,.fetch-state-pickers,.visually-hidden,[aria-hidden=true]",
+        "script,style,svg,select,input,.fetch-question,.fetch-state-pickers,.fetch-figure-help details,.fetch-figure-help .fetch-actions,.visually-hidden,[aria-hidden=true]",
       )
     )
       return;

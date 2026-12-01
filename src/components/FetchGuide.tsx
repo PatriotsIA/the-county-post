@@ -1,3 +1,5 @@
+import { requestedFigureHelp, type FigureTopic } from "../lib/fetch-figure-help";
+import { FetchFigureHelp } from "./FetchFigureHelp";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { counties, getCounty, getCountiesForState, type CountySite } from "../data/counties";
@@ -46,7 +48,7 @@ import { FetchDirectory } from "./FetchDirectory";
 import collie from "../assets/fetch-collie.webp";
 import running from "../../CPCollieRunning.gif";
 
-import { placeCorrection, removalName } from "../lib/fetch-comparison-followup";
+import { acceptsComparisonOffer, placeCorrection, removalName } from "../lib/fetch-comparison-followup";
 import { guideTo, pendingArrival } from "../lib/fetch-navigation";
 
 import { FetchChatHistory, FetchSavedTurn, FetchTranscript } from "./FetchChatHistory";
@@ -89,8 +91,8 @@ export type FetchView =
   | { mode: "cityLocations"; choices: CityArea[][]; query: CountyComparison }
   | { mode: "cityCrime"; choices: CityArea[][]; question: string }
   | { mode: "browse" }
-  | { mode: "compare"; query: Comparison }
-  | { mode: "compareCounties"; query: CountyComparison }
+  | { mode: "compare"; query: Comparison; topic?: FigureTopic }
+  | { mode: "compareCounties"; query: CountyComparison; topic?: FigureTopic }
   | TourView
   | { mode: "answer"; lookup: AnswerRequest }
   | {
@@ -196,6 +198,10 @@ export default function FetchGuide({
   const historyRequest = useRef(0);
   const writeQueue = useRef(Promise.resolve());
   const refreshRequest = useRef<{ lookup: AnswerRequest; filters: HistoryFilters } | undefined>(undefined);
+  const commonYearOffer = useRef<{ query: CountyComparison; year: string } | undefined>(undefined);
+  const reportCommonYear = useCallback((query: CountyComparison, year?: string) => {
+    commonYearOffer.current = year ? { query, year } : undefined;
+  }, []);
   const activeFilters = useRef<{ lookup: AnswerRequest; filters?: HistoryFilters } | undefined>(undefined);
   const [updatedFrom, setUpdatedFrom] = useState<ChatTurn>();
   const edition = county ? `${county.displayName}, ${county.state.abbr}` : state?.name || "National edition";
@@ -851,6 +857,21 @@ export default function FetchGuide({
       return;
     }
     setQuery("");
+    const offer = commonYearOffer.current;
+    if (view.mode === "compareCounties" && view.topic !== "sources" && offer?.query === view.query && acceptsComparisonOffer(question)) {
+      setView({ mode: "compareCounties", query: { ...view.query, year: offer.year } });
+      return;
+    }
+    if ((view.mode === "compare" && view.query.metrics.length && view.query.places.length) ||
+        (view.mode === "compareCounties" && view.query.measure && view.query.slots.some(slot => slot.county || slot.statewide))) {
+      const topic = requestedFigureHelp(question);
+      if (topic || (view.topic && /^(?:show (?:me )?(?:the |my )?(?:figures|numbers|comparison)(?: again)?|back to (?:the |my )?(?:figures|comparison))[.!?]*$/i.test(question))) {
+        setView({ ...view, topic });
+        panel.current?.querySelector(".fetch-content")?.scrollTo({top: 0});
+        if (view.mode === "compareCounties") finish("answer");
+        return;
+      }
+    }
     if (
       view.mode === "answer" &&
       narrowedFrom.current &&
@@ -1728,8 +1749,13 @@ export default function FetchGuide({
                 )}
               </section>
             )}
+            {((view.mode === "compareCounties" && view.query.measure && view.query.slots.some(s => s.county || s.statewide)) ||
+              (view.mode === "compare" && view.query.metrics.length > 0 && view.query.places.length > 0)) &&
+              <FetchFigureHelp topic={view.topic} ask={ask} />}
             {(open || keepResults) && view.mode === "compareCounties" && (
               <FetchCountyComparison
+                topic={view.topic}
+                reportCommonYear={reportCommonYear}
                 query={view.query}
                 finish={finish}
                 onNavigate={close}
@@ -1741,6 +1767,7 @@ export default function FetchGuide({
             )}
             {view.mode === "compare" && (
               <FetchStateComparison
+                topic={view.topic}
                 query={view.query}
                 update={(query) => {
                   beginTurn();
@@ -1979,6 +2006,8 @@ export default function FetchGuide({
               placeholder={
                 view.mode === "place"
                   ? "City, county, or state…"
+                  : view.mode === "compareCounties" || view.mode === "compare"
+                    ? "Ask about this comparison…"
                   : county
                     ? "Ask about your edition…"
                     : "Ask about a city or county…"

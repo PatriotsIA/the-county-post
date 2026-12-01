@@ -55,6 +55,8 @@ for (const history of [true, false]) {
       }
       await d.getByRole("button", { name: "Compare latest rents" }).click();
       await expect(d.getByText(/higher published figure by \$100/)).toBeVisible();
+      await ask(page, "Where is rent cheaper, Potter County in Texas or Randall County in Texas?");
+      await expect(d.getByText("Potter County, TX has the lower published figure by $100.")).toBeVisible();
     },
   );
 }
@@ -805,6 +807,16 @@ test("compound county comparisons keep the reference, both conditions and covera
   await expect(d.getByRole("region", { name: "Randall County, TX" })).toContainText("Meets all conditions");
   await expect(d.getByRole("region", { name: "Lubbock County, TX" })).toContainText("Incomplete comparison");
   await expect(d.getByRole("region", { name: "Potter County, TX" })).toContainText("Reference place");
+  await ask(page, "Compare rent and income in Potter, Randall and Lubbock counties in Texas");
+  await expect(d.getByRole("region", { name: "Potter County, TX" }).getByRole("link", { name: "Median household income" })).toBeVisible();
+  await ask(page, "Sources and dates");
+  const housing = d.getByRole("region", { name: "Sources for Median monthly gross rent" });
+  await expect(housing.getByText("Census", { exact: true })).toHaveCount(3);
+  const income = d.getByRole("region", { name: "Sources for Median household income" });
+  await expect(income.getByRole("link").first()).toHaveAttribute("href", "https://example.org/income");
+  await expect(income.locator("li").filter({ hasText: "Lubbock County, TX" })).toContainText("No published figure.");
+  await ask(page, "Show the figures again");
+  await expect(d.getByRole("region", { name: "Lubbock County, TX" })).toContainText("No published figure.");
 });
 
 test("returning to the exact answer replays the highlight and keeps the story order", async ({ page }) => {

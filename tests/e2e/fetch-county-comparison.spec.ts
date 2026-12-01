@@ -119,6 +119,8 @@ test("resolves ambiguous counties by state, keeps cross-state qualifiers, and pr
   await expect(
     d.getByText(/higher published figure by \$10. The published margins of error overlap/),
   ).toBeVisible();
+  await ask(page, "Is the difference reliable?");
+  await expect(d.getByRole("region", { name: "Randall County, TX" })).toContainText("$1,180 to $1,240");
   await ask(page, "Compare rent in Washington County, OR and Washington County, UT");
   await expect(d.getByRole("region", { name: "Washington County, OR" })).toContainText("$1,200");
   await expect(d.getByRole("region", { name: "Washington County, UT" })).toContainText(
@@ -399,6 +401,9 @@ test("a named comparison offers the published alternative and keeps the reader�
   await ask(page, "What's GDP per person in Potter County, Texas?");
   await expect(d.getByText(/no GDP-per-person series/)).toBeVisible();
   await expect(d.getByRole("region", { name: "Potter County, TX" })).toBeVisible();
+  await ask(page, "What is the GDP of Potter County, Texas per capita?");
+  await expect(d.getByText(/no GDP-per-person series/)).toBeVisible();
+  await expect(d.getByText(/per capita personal income/i)).toHaveCount(0);
 });
 
 test("a broadband question offers internet subscriptions and compares only after acceptance", async ({ page }) => {
@@ -419,4 +424,28 @@ test("a broadband question offers internet subscriptions and compares only after
   await expect(d.getByText(/Randall County, TX has the higher published figure by 6 percentage points/)).toBeVisible();
   await expect(d.getByRole("region", { name: "Potter County, TX" }).getByRole("link", { name: "Open Potter County data" }))
     .toHaveAttribute("href", "/texas/potter/data/infrastructure");
+});
+
+test("a short confirmation uses only the active offer, then source questions retain the selected places and year", async ({page}) => {
+  await economy(page);
+  const d = await start(page);
+  const question = "Compare GDP per capita in Potter and Randall counties in Texas";
+  await ask(page, question);
+  await ask(page, "No thanks");
+  await expect(d.getByText(/I kept your places/)).toBeVisible();
+  await expect(d.getByRole("button", {name: "Compare GDP in current dollars"})).toHaveCount(0);
+  await ask(page, question);
+  await ask(page, "Sure, use that");
+  await expect(d.getByRole("button", {name: "Compare all places in 2020"})).toBeVisible();
+  await ask(page, "Yes please");
+  await expect(d.getByRole("heading", {name: "GDP in current dollars · 2020"})).toBeVisible();
+  await d.getByText("Help with these figures", {exact:true}).click();
+  await d.getByRole("button", {name:"Where did these figures come from?"}).click();
+  const sources = d.getByRole("region", {name:"Sources for GDP in current dollars"});
+  await expect(sources.getByRole("link", {name:"BEA via FRED"})).toHaveCount(2);
+  await expect(sources.locator("li").filter({hasText:"Potter County, TX"}).getByRole("link")).toHaveAttribute("href", /GDP48375$/);
+  await expect(sources).toContainText("$1.2M · 2020");
+  await d.getByRole("button", {name:"Show the figures again"}).click();
+  await expect(d.getByText(/Randall County, TX has the higher published figure/)).toBeVisible();
+  await expect(d.getByText("Help with these figures", {exact:true})).toBeFocused();
 });
