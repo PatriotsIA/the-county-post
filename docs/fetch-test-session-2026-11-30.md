@@ -91,7 +91,7 @@ Ask a first-time reader on a phone to find rent for three counties, switch to a 
 
 A second pilot used a 390-pixel-wide Chromium viewport. It exercised 43 reader turns across 17 conversations. On the earlier preview, “Where did those numbers come from?” searched national news, “Yes please” lost the offered measure, and “Okay” after a suggested rent year navigated to Wagoner County, Oklahoma, the county containing the town of Okay.
 
-| Reader task | Result on the revised local build using published records |
+| Reader task | Result on team preview build 5 using published records |
 | --- | --- |
 | Compare broadband availability, then say “Yes please” | Uses the offered internet-subscription measure for Potter, Randall and Lubbock. Asking for sources lists each county’s survey and period. |
 | Ask for 2020 rent, then accept the suggested year with “Okay” | Shows the common 2024 figures for the same three counties. |
@@ -102,3 +102,5 @@ A second pilot used a 390-pixel-wide Chromium viewport. It exercised 43 reader t
 | Say “No thanks” to an alternative, then ask for population | Preserves the two selected counties and compares their populations. |
 
 The help menu offers the same follow-up questions by touch or keyboard. Source selection and returning to the figures preserve keyboard focus. Survey ranges use each record’s published margin of error. Source links and dates remain subject to availability in the underlying county record.
+
+Build 5 passed all 43 reader-turn checks on the hosted preview. The final Fetch release bundle passed 174 checks across Chromium, Firefox and mobile WebKit without retries. A separate three-turn check distinguished the reply “Okay” from the explicit weather request for Okay, Oklahoma. The weather request reached Wagoner County. Keyboard checks at viewport widths of 320, 390 and 800 pixels opened the two Census tables for statewide rent and income in new tabs, returned focus to the help control and found no horizontal overflow in the results. These were browser checks. Physical-device and human screen-reader sessions remain open.
