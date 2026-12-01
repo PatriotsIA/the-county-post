@@ -33,6 +33,7 @@ export type AtlasChoice = { label: string; domain: CountyAtlasDomain; metric?: s
 export type EarlierCoverage = { shownUrls: string[]; before?: number };
 export type ContentResult = {
   recordNotes?: string[];
+  availableYears?: string[];
   targetId?: string;
   quoteSymbols?: string[];
   cached?: boolean;

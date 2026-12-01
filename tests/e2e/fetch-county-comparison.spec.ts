@@ -528,6 +528,12 @@ test("one county can compare economic years, find available years and move the q
   await expect(d.getByText(/From 2020 to 2024, GDP increased by \$2\.8M \(233\.33%\)/)).toBeVisible();
   await d.getByRole("button", {name: "Show available years"}).click();
   await expect(d.getByText("Available years for GDP in Potter County: 2020, 2024.")).toBeVisible();
+  const picker = d.getByRole("combobox", {name: "Reporting year"});
+  await expect(picker).toBeFocused();
+  await expect(picker.locator("option")).toHaveText(["Choose a year", "2020", "2024"]);
+  await picker.selectOption("2020");
+  await expect(d.getByText(/GDP was \$1\.2M in 2020/)).toBeVisible();
+  await expect(d.getByRole("heading", {name:"County economic data"})).toBeFocused();
   await ask(page, "What was it in 2021?");
   await expect(d.getByText(/no published observation for 2021/)).toBeVisible();
   await ask(page, "How much did it grow since 2020?");
