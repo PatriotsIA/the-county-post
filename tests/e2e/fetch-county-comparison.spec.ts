@@ -65,6 +65,11 @@ test("compares a shared state and year, preserves both counties and explains mis
   await ask(page, "Latest");
   await expect(d.getByText(/direct difference is unavailable/)).toBeVisible();
   await expect(d.getByText(/higher published figure/)).toHaveCount(0);
+  await ask(page, "Sort highest first");
+  await expect(d.getByText(/full ordering needs comparable figures/)).toBeVisible();
+  await ask(page, "Open the highest one");
+  await expect(d.getByText(/need a displayed, comparable result/)).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
   expect(extraRequests).toEqual([]);
   await ask(page, "Show weather in Seattle, WA");
   await expect(d.getByRole("link", { name: "Open full weather report" })).toHaveAttribute(
@@ -451,4 +456,60 @@ test("a short confirmation uses only the active offer, then source questions ret
   await ask(page, "Okay");
   await expect(d.getByText(/You can ask for another measure/)).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
+});
+
+test("sorts three places, handles tied values and opens a result in displayed order", async ({ page }) => {
+  await economy(page);
+  const d = await start(page);
+  await ask(page, "Compare GDP in Potter, Randall and Lubbock counties in Texas in 2020");
+  const results = d.locator("a[data-fetch-result]");
+  const order = () => results.evaluateAll(links => links.map(a => a.getAttribute("data-fetch-result")));
+  const potter = "Potter County, TX", randall = "Randall County, TX", lubbock = "Lubbock County, TX";
+  await d.getByRole("button", {name: "Highest first"}).click();
+  await expect.poll(order).toEqual([randall, lubbock, potter]);
+  await ask(page, "Open the highest one");
+  await expect(d.getByText(/These places tie.*Randall County, TX, Lubbock County, TX/)).toBeVisible();
+  await ask(page, "Put them in order from cheapest to most expensive");
+  await expect.poll(order).toEqual([potter, randall, lubbock]);
+  await ask(page, "Open result number 3");
+  await expect(page).toHaveURL(/\/texas\/lubbock\/economic-data/);
+  await expect(d).toBeHidden();
+});
+
+test("a source follow-up keeps the specific economic observation and source link", async ({ page }) => {
+  let requests = 0;
+  await economy(page);
+  page.on("request", request => { if (request.url().endsWith("/economic-data")) requests++; });
+  const d = await start(page);
+  await ask(page, "What was GDP in Potter County, Texas in 2020?");
+  await expect(d.getByText(/GDP was.*1\.2M.*2020/)).toBeVisible();
+  const original = requests;
+  await ask(page, "Where did that figure come from?");
+  const record = d.getByRole("region", {name: "Source, date and units"});
+  await expect(record).toContainText("BEA via FRED · GDP48375 · 2020");
+  await expect(record.getByRole("link")).toHaveAttribute("href", /GDP48375$/);
+  await expect(d.getByText(/GDP was.*1\.2M.*2020/)).toBeVisible();
+  await ask(page, "Back to the answer");
+  await expect(record).toBeHidden();
+  expect(requests).toBe(original);
+});
+
+test("a rent affordability follow-up compares the published burden for the same two places", async ({ page }) => {
+  await page.route("**/v1/counties/texas/*/atlas/housing", r => {
+    const potter = r.request().url().includes("/potter/");
+    return r.fulfill({json: {
+      county: { fips: potter ? "48375" : "48381" }, domain: { slug: "housing" }, meta: {cacheTtlSeconds: 60},
+      metrics: [
+        {key: "median-gross-rent", value: potter ? 800 : 900, unit: "Dollars", valueKind: "currency"},
+        {key: "rent-cost-burden-rate", value: potter ? 39 : 30, unit: "Percent", valueKind: "percent"},
+      ].map(metric => ({...metric, vintage: "2024 ACS 5-year", date: "2024-12-31", source: {id: "acs", name: "Census", url: "https://www.census.gov/"}})),
+    }});
+  });
+  const d = await start(page);
+  await ask(page, "Compare rent in Potter and Randall counties in Texas");
+  await expect(d.getByText(/higher published figure by \$100/)).toBeVisible();
+  await ask(page, "Which has the cheaper rent relative to income?");
+  await expect(d.getByText(/housing desk measures rent burden/)).toBeVisible();
+  await expect(d.getByText(/Randall County, TX has the lower published figure by 9 percentage points/)).toBeVisible();
+  await expect(d.getByRole("region", {name: "Potter County, TX"})).toContainText("39%");
 });

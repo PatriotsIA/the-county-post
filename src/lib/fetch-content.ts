@@ -32,6 +32,7 @@ export type FetchOutcome = "answer" | "clarification" | "empty" | "unavailable" 
 export type AtlasChoice = { label: string; domain: CountyAtlasDomain; metric?: string };
 export type EarlierCoverage = { shownUrls: string[]; before?: number };
 export type ContentResult = {
+  recordNotes?: string[];
   targetId?: string;
   quoteSymbols?: string[];
   cached?: boolean;
@@ -443,6 +444,7 @@ export async function lookupContent(
       lines.push("This county’s release has no value for that measure.");
     }
     return {
+      recordNotes: metric ? [metric.source.name + " · " + metric.unit] : [],
       targetId: shown ? "atlas-" + metric.key : undefined,
       heading: "County crime statistics", lines: [...lines, ...release.warnings],
       outcome: shown ? "answer" : "empty",
@@ -555,8 +557,9 @@ export async function lookupContent(
   };
   return {
     targetId: "atlas-" + matches[0].key,
+    recordNotes: matches.map(m => [m.label, m.source.name, m.unit, m.description].filter(Boolean).join(" · ")),
     choices,
-    lines: matches.flatMap(m => [...describe(m), ...(published ? ["Latest available · " + atlasMetricYear(m)] : []), ...(published && m.unit ? ["Unit · " + m.unit] : [])]),
+    lines: matches.flatMap(m => [...describe(m), ...(m.key === "rent-cost-burden-rate" && m.description ? [m.description] : []), ...(published ? ["Latest available · " + atlasMetricYear(m)] : []), ...(published && m.unit ? ["Unit · " + m.unit] : [])]),
     links: matches.map((m) => ({ title: m.source.name, url: m.source.url })),
     path,
   };

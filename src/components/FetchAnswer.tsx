@@ -363,6 +363,7 @@ async function readAnswer(
     }
     return {
       lines,
+      recordNotes: [metric.source + " via FRED · " + metric.seriesId + " · " + observation.date.slice(0, 4) + (metric.units ? " · Source units: " + metric.units : "")],
       targetId: "econ-" + key,
       links: [{ title: metric.seriesId, url: metric.seriesUrl, credit: `${metric.source} via FRED` }],
     };
@@ -402,6 +403,7 @@ async function readAnswer(
           .join(" · "),
       );
   }
+  const asksRainfall = /rainfall|how much (?:has it |did it )?rain|precipitation history/i.test(question);
   if (/drought/i.test(question)) {
     const condition = weather.droughtCondition;
     lines.push(
@@ -410,10 +412,7 @@ async function readAnswer(
         : "The report contains no D1–D4 drought classification for this county.",
     );
   }
-  if (
-    /rainfall|how much (?:has it |did it )?rain|precipitation history/i.test(question) &&
-    weather.rainfallHistory
-  ) {
+  if (asksRainfall && weather.rainfallHistory) {
     const rain = weather.rainfallHistory;
     lines.push(
       `NASA POWER estimates ${rain.totalInches.toFixed(2)} inches at the county center over ${rain.availableDays} available days through ${rain.dataThrough}.`,
@@ -443,7 +442,7 @@ async function readAnswer(
   let targetId = "current-weather-heading";
   if (/drought/i.test(question)) targetId = "drought-conditions-heading";
   else if (/alerts?|warnings?/i.test(question)) targetId = "active-alerts-heading";
-  else if (/rainfall|precipitation history/i.test(question)) targetId = "rainfall-history-heading";
+  else if (asksRainfall) targetId = "rainfall-history-heading";
   else if (periodTarget) targetId = periodTarget;
   else if (hourly) targetId = "weather-hourly-heading";
   else if (requested || /forecast/i.test(question)) targetId = "weather-forecast-heading";
@@ -451,6 +450,7 @@ async function readAnswer(
   return {
     lines,
     targetId,
+    recordNotes: weather.meta.fetchedAt ? ["Weather report retrieved " + time(weather.meta.fetchedAt) + ". Observation times and forecast periods are listed below."] : [],
     path: periodTarget && !missing.length ? `/${county.state.slug}/${county.slug}/weather` : undefined,
     outcome: partial ? "partial" : missing.length ? "empty" : "answer",
     links: [
@@ -462,6 +462,10 @@ async function readAnswer(
           weather.meta.source?.links?.points ||
           "https://www.weather.gov/",
       },
+      ...(/drought/i.test(question) && weather.droughtCondition?.source?.countyUrl
+        ? [{ title: weather.droughtCondition.source.name, url: weather.droughtCondition.source.countyUrl }] : []),
+      ...(asksRainfall && weather.rainfallHistory?.source?.url
+        ? [{ title: weather.rainfallHistory.source.name, url: weather.rainfallHistory.source.url }] : []),
     ],
   };
 }
@@ -508,6 +512,8 @@ export function ResultLinks({
 }
 
 export function FetchAnswer({
+  recordDetails,
+  onRecordDetails,
   refresh,
   visible,
   lookup,
@@ -517,6 +523,8 @@ export function FetchAnswer({
   onResult,
 }: {
   lookup: AnswerRequest;
+  recordDetails?: boolean;
+  onRecordDetails?: () => void;
   refresh?: Pick<LookupOptions,"since"|"earlier">;
   visible: boolean;
   onNavigate: () => void;
@@ -585,6 +593,14 @@ export function FetchAnswer({
           {kind === "changes" && <label>Show changes since <input type="date" aria-label="Show changes since" max={dateInputValue(new Date())}
             value={changesWindow(county!.fips, lookup.question, (options ?? refresh)?.since).day}
             onChange={e => { if (e.target.value && e.target.validity.valid) runAction({...options, since:Date.parse(e.target.value + "T00:00:00")}); }} /></label>}
+          {recordDetails && (
+            <section aria-label="Source, date and units">
+              <h4>Source, date and units</h4>
+              {result.recordNotes?.map(note => <p key={note}>{note}</p>)}
+              {!!result.links?.length && <ResultLinks links={result.links} onNavigate={onNavigate} />}
+              {!result.recordNotes?.length && !result.links?.length && <p>No source record accompanied this answer.</p>}
+            </section>
+          )}
           {result.lines.map((line) => (
             <p key={line}>{line}</p>
           ))}
@@ -600,7 +616,7 @@ export function FetchAnswer({
               )}
             </section>
           ))}
-          {!!result.choices?.length && (
+          {!recordDetails && !!result.choices?.length && (
             <label aria-live="off">
               {result.choices[0].metric ? "Explore a measure" : "Explore a data desk"}
               <select
@@ -622,7 +638,7 @@ export function FetchAnswer({
             </label>
           )}
           {kind === "search" && !!result.links?.length && <h4>Matching news reports</h4>}
-          {!!result.links?.length && (
+          {!recordDetails && !!result.links?.length && (
             <ResultLinks
               links={result.links}
               ordered={kind === "articles" || kind === "search"}
@@ -631,6 +647,7 @@ export function FetchAnswer({
           )}
           {loaded?.final && (
             <div className="fetch-actions">
+              {onRecordDetails && <button onClick={onRecordDetails}>{recordDetails ? "Back to the answer" : "Source, date and units"}</button>}
               {stories.length > 0 && (
                 <button onClick={() => onChooseStory(lookup, stories, "detail", stories.length === 1 ? stories[0] : undefined)}>
                   {stories.length === 1 ? "Story details" : "Choose a story"}

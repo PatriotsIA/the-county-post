@@ -1,4 +1,4 @@
-import { asksForGDPPerPerson, meanCommute, surveyMeasures, relatedSurveyMeasure, perPersonGDP, perPersonGDPMessage } from "./fetch-survey-measures";
+import { asksForGDPPerPerson, meanCommute, rentBurden, surveyMeasures, relatedSurveyMeasure, perPersonGDP, perPersonGDPMessage } from "./fetch-survey-measures";
 import { acceptsComparisonOffer, asksForLowerFigure, comparisonRank, placeCorrection, removalName } from "./fetch-comparison-followup";
 import { stateData, populationSource } from "./fetch-state-data";
 import { stateMeasures, type Comparison } from "./fetch-state-comparison";
@@ -97,6 +97,7 @@ export type CountyComparison = {
   year?: string;
   trend?: { from?: string; to?: string };
   rank?: "low" | "high";
+  sort?: "low" | "high";
   guidance?: string;
   alternative?: Measure;
 };
@@ -476,7 +477,7 @@ export function countyComparisonQuestion(
   const requested = countyMeasures.filter((m) =>
     "domain" in m && m.domain === "public-safety"
       ? m.key === crime?.key
-      : m.pattern.test(subject) && !(m.key === "gdp" && realGDP),
+      : m.pattern.test(m.key === rentBurden.key ? subject : subject.replace(rentBurden.pattern, " ")) && !(m.key === "gdp" && realGDP),
   );
   const alternative = asksForGDPPerPerson(subject)
     ? { key: realGDP ? "real-gdp" : "gdp", pattern: perPersonGDP, message: perPersonGDPMessage }
@@ -632,6 +633,8 @@ export function countyComparisonQuestion(
   } else if (requested.length) {
     base.criteria = requested.length > 1 ? requested.map(measure => ({measure})) : undefined;
     base.measure = requested[0];
+    if (requested.includes(rentBurden) && /relative to|share of|percentage of/i.test(subject))
+      base.guidance = "The housing desk measures rent burden. A lower percentage means fewer renter households spend at least 35% of income on rent.";
   }
   if (trend || (prior?.trend && !isNew && years.length)) {
     const sorted = years.sort();

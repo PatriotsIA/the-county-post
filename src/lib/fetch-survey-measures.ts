@@ -3,7 +3,14 @@ import type { CountyAtlasDomain } from "./county-atlas-api";
 // Keys match the county Atlas. Labels name the population and unit represented.
 export const meanCommute = /\b(?:(?:mean|average) )?commut(?:e|ing) (?:time|duration)s?\b|\b(?:average|mean) commute\b|how long .* (?:get to work|commute)/i;
 
+export const rentBurden = {
+  key: "rent-cost-burden-rate", domain: "housing",
+  label: "Renter households spending at least 35% of income on rent (%)",
+  pattern: /\brent(?:al)? (?:cost )?burden(?: rate)?\b|\brent (?:relative to|as (?:a percentage|a share) of) (?:household )?income\b/i,
+} as const;
+
 export const surveyMeasures = [
+  rentBurden,
   {
     key: "internet-subscription-rate", domain: "infrastructure",
     label: "Households with an internet subscription (%)",

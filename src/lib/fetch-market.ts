@@ -23,6 +23,7 @@ async function cattlePrices(question: string, base: string, signal: AbortSignal)
   const classRequest = classes.length > 0 || weights.length > 0;
   const lines: string[] = [];
   const targets: string[] = [];
+  const units = new Set<string>();
   for (const item of data.items) {
     const feeder = item.key === "feeder-cattle";
     if (
@@ -44,6 +45,7 @@ async function cattlePrices(question: string, base: string, signal: AbortSignal)
       lines.push(
         `${quote.label}${band ? " lb" : ""} · $${quote.price.toFixed(2)} ${/cwt/i.test(quote.unit) ? "per 100 lb (cwt)" : quote.unit} · ${item.market || "USDA Market News"} · ${item.reportDate || data.updatedAt || "Report date unavailable"}`,
       );
+      units.add(/cwt/i.test(quote.unit) ? "One hundredweight (cwt) is 100 pounds. The quoted price applies to each 100 pounds of live weight." : quote.unit);
       targets.push(cattleQuoteId(band ? quote.label : item.key));
     }
   }
@@ -59,6 +61,7 @@ async function cattlePrices(question: string, base: string, signal: AbortSignal)
   if (data.partial) lines.push("Some USDA market reports are unavailable.");
   return {
     lines,
+    recordNotes: ["USDA Market News cash auction report.", ...units],
     path: targets.length === 1 ? base + "#" + targets[0] : path,
     targetId: targets.length === 1 ? targets[0] : undefined,
     outcome: !targets.length ? "empty" : data.partial ? "partial" : "answer",
@@ -76,6 +79,7 @@ async function metalPrices(names: string[]): Promise<ContentResult> {
     lines.push("Last available spot quotes. Prices may be delayed, or the market may be closed.");
   return {
     lines,
+    recordNotes: [data.provider.name + " · " + data.currency + " per " + data.unit],
     path: "/itm-trading",
     targetId: items.length === 1 ? "itm-price-" + items[0].key : "metal-prices",
     links: [{ title: data.provider.name, url: data.provider.url }],
@@ -92,6 +96,7 @@ export async function marketAnswer(request: AnswerRequest, signal: AbortSignal):
     pieces.push(
       Promise.resolve({
         lines: instruments.length ? [] : ["Choose a symbol from the Market desk to see its quote."],
+        recordNotes: ["TradingView supplies the exchange quote and its timestamp in the quote card. Exchange quotes may be delayed."],
         quoteSymbols: instruments.map((m) => m.symbol),
         path:
           base + "#" + (instruments.length === 1 ? marketQuoteId(instruments[0].ticker) : "market-stocks"),
@@ -120,6 +125,7 @@ export async function marketAnswer(request: AnswerRequest, signal: AbortSignal):
   if (results.length === 1) return results[0];
   return {
     ...results[0],
+    recordNotes: results.flatMap(r => r.recordNotes || []),
     lines: results.flatMap((r) => r.lines),
     links: results.flatMap((r) => [
       ...(r.links || []),

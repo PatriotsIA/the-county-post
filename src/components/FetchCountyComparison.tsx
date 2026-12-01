@@ -163,18 +163,24 @@ function CountyFigures({
   measure,
   query,
   setYear,
+  setOrder,
   onNavigate,
   finish,
   showLatest,
   topic,
   reportCommonYear,
+  annualRent,
+  showAnnualRent,
 }: {
   topic?: FigureTopic;
+  annualRent?: boolean;
+  showAnnualRent: () => void;
   reportCommonYear: (query: CountyComparison, year?: string) => void;
   places: ComparisonPlace[];
   measure: Measure;
   query: CountyComparison;
   setYear: (year?: string) => void;
+  setOrder: (sort: "low" | "high") => void;
   showLatest: () => void;
   onNavigate: () => void;
   finish: (outcome: FetchOutcome) => void;
@@ -225,6 +231,15 @@ function CountyFigures({
   const comparableYear = !query.trend && complete && places.length >= 2 && series.every(s => s != null) &&
     rows.some(row => !row?.basis || row.basis !== rows[0]?.basis)
     ? matchingYears(series).at(-1) : undefined;
+  const comparable = complete && places.length >= 2 && !query.trend && rows.every(r =>
+    r?.value !== undefined && Number.isFinite(r.value) && r.basis && r.kind && r.basis === rows[0]?.basis &&
+    r.kind === rows[0]?.kind && (r.coverage === undefined || r.coverage >= 100));
+  const entries = places.map((place, i) => ({ place, row: rows[i] }));
+  const descending = query.sort === "high";
+  const ordered = comparable ? [...entries].sort((a, b) => descending ? b.row!.value! - a.row!.value! : a.row!.value! - b.row!.value!) : [];
+  const lowest = ordered.at(descending ? -1 : 0)?.row?.value;
+  const highest = ordered.at(descending ? 0 : -1)?.row?.value;
+  const displayed = comparable && query.sort ? ordered : entries;
   const showSources = topic === "sources";
   useEffect(() => {
     reportCommonYear(query, !showSources && comparableYear !== year ? comparableYear : undefined);
@@ -246,6 +261,17 @@ function CountyFigures({
         </>
       )}
       {!query.trend && summary && <p>{summary}</p>}
+      {annualRent && ready && (comparable && rows.length === 2 && measure.key === "median-gross-rent" ? (
+        <p>The difference over 12 months is {formatAtlasValue(highest! - lowest!, "currency")} × 12 = <strong>{formatAtlasValue((highest! - lowest!) * 12, "currency")}</strong>, using the two published monthly rents.</p>
+      ) : <p>To calculate a yearly rent difference, choose two counties with monthly rents for the same period.</p>)}
+      {query.sort && ready && <p>{comparable
+        ? (query.sort === "low" ? "Sorted from lowest to highest." : "Sorted from highest to lowest.")
+        : "A full ordering needs comparable figures for every selected place."}</p>}
+      {comparable && <div className="fetch-actions">
+        {!annualRent && rows.length === 2 && measure.key === "median-gross-rent" && <button onClick={showAnnualRent}>Show yearly rent difference</button>}
+        <button aria-pressed={query.sort === "low"} onClick={() => setOrder("low")}>Lowest first</button>
+        <button aria-pressed={query.sort === "high"} onClick={() => setOrder("high")}>Highest first</button>
+      </div>}
       {comparableYear && comparableYear !== year && (
         <button onClick={() => setYear(comparableYear)}>Compare all places in {comparableYear}</button>
       )}
@@ -260,8 +286,7 @@ function CountyFigures({
           Try again
         </button>
       )}
-      {places.map((c, i) => {
-        const row = rows[i];
+      {displayed.map(({place: c, row}) => {
         const path =
           "fips" in c
             ? "/" +
@@ -300,6 +325,10 @@ function CountyFigures({
               </p>
             )}
             <Link
+              data-fetch-result={label(c)}
+              data-fetch-low={(comparable && row?.value === lowest) || undefined}
+              data-fetch-high={(comparable && row?.value === highest) || undefined}
+              data-fetch-available={row?.value !== undefined || undefined}
               data-fetch-target={
                 row?.value !== undefined && "fips" in c
                   ? "domain" in measure
@@ -334,12 +363,16 @@ export function FetchCountyComparison({
   query,
   topic,
   reportCommonYear,
+  annualRent,
+  showAnnualRent,
   update,
   onNavigate,
   finish,
 }: {
   query: CountyComparison;
   topic?: FigureTopic;
+  annualRent?: boolean;
+  showAnnualRent: () => void;
   reportCommonYear: (query: CountyComparison, year?: string) => void;
   update: (q: CountyComparison) => void;
   onNavigate: () => void;
@@ -426,11 +459,14 @@ export function FetchCountyComparison({
         <CountyFigures
           key={query.measure.key}
           topic={topic}
+          annualRent={annualRent}
+          showAnnualRent={showAnnualRent}
           reportCommonYear={reportCommonYear}
           places={places}
           measure={query.measure}
           query={query}
           showLatest={() => update({ ...query, year: undefined, trend: undefined })}
+          setOrder={sort => update({ ...query, sort, rank: sort, guidance: undefined })}
           setYear={(year) => update({ ...query, year })}
           onNavigate={onNavigate}
           finish={finish}

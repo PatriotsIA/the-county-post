@@ -117,6 +117,7 @@ const countyQuery = fields({
   ),
   year: optional(string),
   measure: optional(measure),
+  sort: rank,
   alternative: optional(measure),
   criteria: optional(list(fields({ measure, direction: optional(oneOf(["lower", "higher"] as const)) }))),
   trend: optional(fields({ from: optional(string), to: optional(string) })),
@@ -147,6 +148,7 @@ function viewFrom(v: unknown): FetchView {
     case "browse":
       return { mode: r.mode };
     case "answer":
+      return { mode: r.mode, lookup: lookup(r.lookup), recordDetails: optional(bool)(r.recordDetails) };
     case "desk":
     case "message":
       return row(r);
@@ -170,7 +172,7 @@ function viewFrom(v: unknown): FetchView {
         })(r.query),
       };
     case "compareCounties":
-      return { mode: r.mode, topic: optional(oneOf(figureTopics))(r.topic), query: countyQuery(r.query) };
+      return { mode: r.mode, topic: optional(oneOf(figureTopics))(r.topic), annualRent: optional(bool)(r.annualRent), query: countyQuery(r.query) };
     case "place":
       return {
         mode: r.mode,

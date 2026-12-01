@@ -20,6 +20,8 @@ export const figureExplanations: Record<FigureTopic, string> = {
 // Match a complete follow-up so a new question about a named place or news source
 // can still go through the normal edition search.
 const sourceQuestions = [
+  /^where (?:did|does) (?:that|this|the) (?:number|figure|price|quote|estimate) come from$/,
+  /^where did you get (?:that|this|the) (?:number|figure|price|quote|estimate)$/,
   /^sources?(?: and dates)?$/,
   /^(?:what(?:'s| is| are)|show(?: me)?|check) (?:the |your |these )?sources?(?: (?:of|for) (?:these|those|the) (?:figures|numbers|data))?$/,
   /^where (?:did|do) (?:these|those|the) (?:numbers|figures|data) come from$/,
@@ -41,4 +43,9 @@ export function requestedFigureHelp(question: string): FigureTopic | undefined {
   if (term === "median") return "median";
   if (term?.startsWith("margin")) return "margin";
   if (term?.startsWith("percentage")) return "points";
+}
+
+export function asksAboutRecord(question: string) {
+  return requestedFigureHelp(question) === "sources" ||
+    /^(?:as of (?:when|what date)|how (?:old|recent) (?:is|are) (?:that|this|these|those)(?: (?:data|numbers|price|estimate|figures?))?|what (?:year|date) (?:is|was) (?:that|this)(?: (?:from|for))?|what (?:are the units|does (?:that unit|cwt|hundredweight) mean)|is (?:that|this|it) per (?:head|hundred(?:weight| pounds)|100 (?:lb|pounds))(?: or per (?:head|hundred(?:weight| pounds)|100 (?:lb|pounds)))?)[?.!]*$/i.test(question.trim());
 }
