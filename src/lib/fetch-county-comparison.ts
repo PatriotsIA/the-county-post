@@ -1,5 +1,5 @@
 import { asksForGDPPerPerson, meanCommute, surveyMeasures, relatedSurveyMeasure, perPersonGDP, perPersonGDPMessage } from "./fetch-survey-measures";
-import { asksForLowerFigure, comparisonRank, placeCorrection, removalName } from "./fetch-comparison-followup";
+import { acceptsComparisonOffer, asksForLowerFigure, comparisonRank, placeCorrection, removalName } from "./fetch-comparison-followup";
 import { stateData, populationSource } from "./fetch-state-data";
 import { stateMeasures, type Comparison } from "./fetch-state-comparison";
 import { countyCrimeMeasures, countyCrimeMeasure } from "./county-crime-measures";
@@ -23,6 +23,8 @@ type Measure = {
   label: string;
   pattern: RegExp;
 } & ({ domain: CountyAtlasDomain } | { series: CountyEconomicMetric["key"] });
+
+const personalIncome = /\b(?:per[- ](?:capita|person) (?:personal )?income|(?:personal )?income per[- ](?:capita|person))\b/i;
 
 export const countyMeasures: Measure[] = [
   ...countyCrimeMeasures,
@@ -48,8 +50,14 @@ export const countyMeasures: Measure[] = [
   {
     key: "income",
     label: "Median household income",
-    pattern: /\b(?:median )?household incomes?\b/i,
+    pattern: /\b(?:median )?household incomes?\b|(?:^|(?<=compare )|(?<=and )|(?<=, ))incomes?(?=\s*(?:$|[?.!,;]|\b(?:in|of|for|across|between|and|versus|vs)\b))/i,
     series: "median-household-income",
+  },
+  {
+    key: "personal-income",
+    label: "Per capita personal income",
+    pattern: personalIncome,
+    series: "per-capita-personal-income",
   },
   {
     key: "population",
@@ -301,7 +309,8 @@ function listSlots(question: string, home?: CountySite, region?: StateSite): Cou
     }
     // "Person" in the metric "GDP per person" is not Person County, NC.
     // Keep offsets intact so an actual county elsewhere in the clause is retained.
-    const placeText = part.replace(perPersonGDP, match => " ".repeat(match.length));
+    const mask = (match: string) => " ".repeat(match.length);
+    const placeText = part.replace(perPersonGDP, mask).replace(personalIncome, mask);
     const ref = countyReference(placeText, "either", home);
     // An unknown county followed by its state still needs its own correction slot.
     const jurisdiction = /\b(?:county|parish|borough|municipality|census area)\b/i.exec(part);
@@ -386,6 +395,12 @@ export function countyComparisonQuestion(
     )
   )
     return;
+  if (prior?.alternative && acceptsComparisonOffer(text)) {
+    return { ...prior, measure: prior.alternative, alternative: undefined, criteria: undefined, guidance: undefined };
+  }
+  if (prior?.alternative && /^no(?:[, ]+(?:thanks|thank you))?[.!?]*$/i.test(text.trim())) {
+    return { ...prior, alternative: undefined, guidance: "I kept your places. Which measure would you like to compare instead?" };
+  }
   const region = home?.state || edition;
   const correction = placeCorrection(text);
   if (prior && correction) {

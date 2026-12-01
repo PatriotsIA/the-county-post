@@ -55,6 +55,7 @@ test("a saved comparison continues across editions, backup restore and fresh dat
   const bytes = await readFile((await (await download).path())!);
   const backup = JSON.parse(bytes.toString());
   expect(backup.chats[0].turns[0].text).toContain("$1.2M");
+  expect(backup.chats[0].turns[0].text).not.toContain("Where did these figures come from?");
   await page.close();
   const another = await context.newPage();
   dialog = await open(another, baseURL + "/");

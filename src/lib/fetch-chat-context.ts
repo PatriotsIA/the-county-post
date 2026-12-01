@@ -1,3 +1,4 @@
+import { figureTopics } from "./fetch-figure-help";
 // Backups carry stable edition IDs and measure keys. Rehydrate them against the current
 // directory so a follow-up uses the same objects and comparison rules as a fresh question.
 import type { FetchView } from "../components/FetchGuide";
@@ -158,6 +159,7 @@ function viewFrom(v: unknown): FetchView {
     case "compare":
       return {
         mode: r.mode,
+        topic: optional(oneOf(figureTopics))(r.topic),
         query: fields({
           places: list(state),
           metrics: list(oneOf(stateMeasures.map((m) => m.key))),
@@ -168,7 +170,7 @@ function viewFrom(v: unknown): FetchView {
         })(r.query),
       };
     case "compareCounties":
-      return { mode: r.mode, query: countyQuery(r.query) };
+      return { mode: r.mode, topic: optional(oneOf(figureTopics))(r.topic), query: countyQuery(r.query) };
     case "place":
       return {
         mode: r.mode,

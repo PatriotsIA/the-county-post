@@ -1,3 +1,7 @@
+export function acceptsComparisonOffer(text: string) {
+  return /^(?:(?:yes|yep|yeah|ok(?:ay)?|sure)(?:[, ]+(?:please|use (?:it|that)|go ahead))?|use (?:that|it)(?: instead)?|go ahead)[.!?]*$/i.test(text.trim());
+}
+
 export function asksForLowerFigure(text: string) {
   if (/\b(?:cheaper|cheapest|fewest|lowest|smallest|lower|smaller)(?=\s*[,?!]|$|\s+(?:in|among|between|than|for)\b)/i.test(text)) return true;
   return /\b(?:has|had|is|was|are|were|with|the)\s+(?:(?:a|the)\s+)?(?:lowest|lower|smallest|smaller|fewest|fewer|least|cheapest|cheaper)\b/i.test(

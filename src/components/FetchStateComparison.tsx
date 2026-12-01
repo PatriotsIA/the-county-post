@@ -1,3 +1,4 @@
+import type { FigureTopic } from "../lib/fetch-figure-help";
 import { Link } from "react-router-dom";
 import { stateData, populationSource } from "../lib/fetch-state-data";
 import { states } from "../data/states";
@@ -13,19 +14,22 @@ const money = new Intl.NumberFormat("en-US", {
 
 export function FetchStateComparison({
   query,
+  topic,
   update,
   onNavigate,
 }: {
   query: Comparison;
+  topic?: FigureTopic;
   update: (next: Comparison) => void;
   onNavigate: () => void;
 }) {
   const { places, metrics, years } = query;
+  const showSources = topic === "sources";
   const slots = Math.min(states.length, Math.max(2, places.length + 1));
   return (
     <section className="fetch-answer fetch-comparison">
       <h3>Compare states</h3>
-      <p>Choose states and a measure, or ask “Compare rent and income in Texas, Oklahoma and Kansas.”</p>
+      {(!metrics.length || !places.length) && <p>Choose states and a measure, or ask “Compare rent and income in Texas, Oklahoma and Kansas.”</p>}
       {places.length > 0 &&
         stateMeasures
           .filter((m) => metrics.includes(m.key))
@@ -53,6 +57,33 @@ export function FetchStateComparison({
                   : m.key === "counties"
                     ? "Current site directory"
                     : "2020–2024 survey estimate";
+              const source = (
+                <a
+                  href={
+                    m.key === "population"
+                      ? populationSource
+                      : "table" in m
+                        ? "https://data.census.gov/table/ACSDT5Y2024." + m.table
+                        : "/states"
+                  }
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {m.key === "counties"
+                    ? "County Post directory"
+                    : "table" in m
+                      ? "Census survey table " + m.table
+                      : "Census population estimates · Vintage 2025"}
+                </a>
+              );
+              if (showSources) return (
+                <section key={m.key + year} className="fetch-measure" aria-label={"Sources for " + m.label}>
+                  <h4>{m.label}</h4>
+                  <p>{source}</p>
+                  <p>{period} · {places.map(place => place.name).join(", ")}</p>
+                  {values.some(v => v.value === undefined) && <p>Figures are unavailable for the requested period for at least one state.</p>}
+                </section>
+              );
               const [a, b] = values.map((v) => v.value);
               return (
                 <section key={m.key + year} className="fetch-measure">
@@ -65,6 +96,8 @@ export function FetchStateComparison({
                         <dd>
                           {values[i].value === undefined ? "Unavailable" : format(values[i].value!)}
                           {values[i].margin !== undefined && <small> ±{format(values[i].margin!)}</small>}
+                          {(topic === "margin" || topic === "reliability") && values[i].value !== undefined && values[i].margin !== undefined &&
+                            <small>Range using the published margin: {format(values[i].value! - values[i].margin!)} to {format(values[i].value! + values[i].margin!)}.</small>}
                         </dd>
                       </div>
                     ))}
@@ -110,29 +143,13 @@ export function FetchStateComparison({
                       )}
                     </>
                   )}
-                  <a
-                    href={
-                      m.key === "population"
-                        ? populationSource
-                        : "table" in m
-                          ? "https://data.census.gov/table/ACSDT5Y2024." + m.table
-                          : "/states"
-                    }
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {m.key === "counties"
-                      ? "County Post directory"
-                      : "table" in m
-                        ? "Census survey table " + m.table
-                        : "Census population estimates · Vintage 2025"}
-                  </a>
+                  {source}
                   {"table" in m && <small>± shows the survey’s margin of error.</small>}
                 </section>
               );
             });
           })}
-      {metrics.includes("population") &&
+      {!showSources && metrics.includes("population") &&
         years.length >= 2 &&
         places.length > 0 &&
         years.every((y) => y >= 2020 && y <= 2025) && (

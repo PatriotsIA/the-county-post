@@ -1,3 +1,5 @@
+import type { FigureTopic } from "../lib/fetch-figure-help";
+import { FetchCountySources } from "./FetchCountySources";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FetchCompoundFigures } from "./FetchCompoundFigures";
 import { Link } from "react-router-dom";
@@ -164,7 +166,11 @@ function CountyFigures({
   onNavigate,
   finish,
   showLatest,
+  topic,
+  reportCommonYear,
 }: {
+  topic?: FigureTopic;
+  reportCommonYear: (query: CountyComparison, year?: string) => void;
   places: ComparisonPlace[];
   measure: Measure;
   query: CountyComparison;
@@ -219,6 +225,12 @@ function CountyFigures({
   const comparableYear = !query.trend && complete && places.length >= 2 && series.every(s => s != null) &&
     rows.some(row => !row?.basis || row.basis !== rows[0]?.basis)
     ? matchingYears(series).at(-1) : undefined;
+  const showSources = topic === "sources";
+  useEffect(() => {
+    reportCommonYear(query, !showSources && comparableYear !== year ? comparableYear : undefined);
+    return () => reportCommonYear(query);
+  }, [query, comparableYear, year, showSources, reportCommonYear]);
+  if (showSources) return <FetchCountySources measure={measure.label} places={places} rows={rows} year={year} />;
   return (
     <section className="fetch-measure">
       <h4>
@@ -272,6 +284,9 @@ function CountyFigures({
                 "Checking the published figures…"
               )}
             </p>
+            {(topic === "margin" || topic === "reliability") && row?.value !== undefined && row.kind && row.margin !== undefined && (
+              <p>Range using the published margin: {formatAtlasValue(row.value - row.margin, row.kind, row.unit)} to {formatAtlasValue(row.value + row.margin, row.kind, row.unit)}.</p>
+            )}
             {row?.note && <p>{row.note}</p>}
             {row?.source && (
               <p>
@@ -317,11 +332,15 @@ function CountyFigures({
 
 export function FetchCountyComparison({
   query,
+  topic,
+  reportCommonYear,
   update,
   onNavigate,
   finish,
 }: {
   query: CountyComparison;
+  topic?: FigureTopic;
+  reportCommonYear: (query: CountyComparison, year?: string) => void;
   update: (q: CountyComparison) => void;
   onNavigate: () => void;
   finish: (outcome: FetchOutcome) => void;
@@ -378,7 +397,7 @@ export function FetchCountyComparison({
               }}
             />
           </label>
-          <FetchCompoundFigures places={places} query={query} onNavigate={onNavigate} finish={finish} />
+          <FetchCompoundFigures showSources={topic === "sources"} places={places} query={query} onNavigate={onNavigate} finish={finish} />
         </>
       )}
       {query.criteria && places.length === 1 && (
@@ -406,6 +425,8 @@ export function FetchCountyComparison({
       {!query.criteria && query.measure && places.length > 0 && (
         <CountyFigures
           key={query.measure.key}
+          topic={topic}
+          reportCommonYear={reportCommonYear}
           places={places}
           measure={query.measure}
           query={query}

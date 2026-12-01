@@ -132,3 +132,10 @@
 .fetch-saved-answer { white-space:pre-line; overflow-wrap:anywhere; }
 
 .fetch-chat-tools { align-items:center; }
+
+.fetch-figure-help summary {
+  color: var(--news-blue);
+  cursor: pointer;
+  padding: 10px 0;
+  min-height: 44px;
+}
