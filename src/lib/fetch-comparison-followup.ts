@@ -37,26 +37,35 @@ export function placeCorrection(text: string) {
   if (fix) return { from: undefined, to: fix[1] };
 }
 
-export function requestedSort(question: string) {
+export function requestedSort(question: string, trend = false) {
   const text = question.trim().toLowerCase().replace(/[.?!]+$/, "");
   const match = /^(?:please )?(?:sort|rank|order|list|put|show) (?:them |these |the (?:counties|places|results) )?(?:in order |by (?:rent|price|value) )?(?:from )?(.+)$/.exec(text);
   if (!match) return;
-  const order = match[1];
+  let order = match[1];
+  if (trend) {
+    if (/^by (?:growth|change)$/.test(order)) return "high";
+    order = order.replace(/^by (?:growth|change)[, ]+/, "").replace(/^(highest|lowest) change first$/, "$1 first");
+  }
   if (/^(?:(?:low|lowest|smallest|cheapest) to (?:high|highest|largest|most expensive)|(?:lowest|smallest|cheapest) first|ascending)$/.test(order)) return "low";
   if (/^(?:(?:high|highest|largest|most expensive) to (?:low|lowest|smallest|cheapest)|(?:highest|largest|most expensive) first|descending)$/.test(order)) return "high";
 }
 
 const ordinals = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
 
-export function requestedResult(question: string): number | "low" | "high" | undefined {
-  const part = /^(?:please )?(?:take me to|open|go to|bring me to) (?:the )?(?:result (?:number )?)?([a-z]+|most expensive|\d+(?:st|nd|rd|th)?)(?: one| result| county| place)?[.!?]*$/i.exec(question.trim())?.[1].toLowerCase();
-  if (!part) return;
+export function requestedResult(question: string): number | "low" | "high" | "winner" | "fastest" | {name: string} | undefined {
+  const destination = /^(?:please )?(?:take me to|open|go to|bring me to) (?:the )?(.+?)[.!?]*$/i.exec(question.trim())?.[1].toLowerCase();
+  if (!destination) return;
+  if (destination === "winner" || destination === "winning county" || destination === "leading result") return "winner";
+  if (/^(?:(?:one|county|place) that grew (?:the )?fastest|fastest[- ]growing (?:one|county|place))$/.test(destination)) return "fastest";
+  const part = /^(?:result (?:number )?)?([a-z]+|most expensive|\d+(?:st|nd|rd|th)?)(?: one| result| county| place)?$/.exec(destination)?.[1];
+  if (!part) return {name: destination};
   if (part === "last") return -1;
   if (["cheapest", "lowest", "smallest"].includes(part)) return "low";
   if (["highest", "largest", "most expensive"].includes(part)) return "high";
   const position = ordinals.indexOf(part);
   if (position >= 0) return position;
   if (/^[1-9]\d*(?:st|nd|rd|th)?$/.test(part)) return parseInt(part, 10) - 1;
+  return {name: destination};
 }
 
 // A trend reply may reuse the displayed places only when the whole question

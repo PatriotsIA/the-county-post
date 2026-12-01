@@ -576,19 +576,22 @@ test("year-by-year economic answers preserve missing years, inflation basis and 
   await expect(d.getByRole("region", {name:"Randall County, TX"})).toBeVisible();
 });
 
-test("two-year comparisons keep all counties and the source observations when the reader changes the question", async ({page}) => {
-  const records: Record<string, [string, number, number]> = {
-    potter: ["48375", 10000, 23000], randall: ["48381", 1000, 2500], lubbock: ["48303", 100, 90],
-  };
+async function trendEconomy(page: Page, records: Record<string, [string, number, number]> = {
+  potter: ["48375", 10000, 23000], randall: ["48381", 1000, 2500], lubbock: ["48303", 100, 90],
+}) {
   await page.route("**/v1/counties/texas/*/economic-data", route => {
     const [fips, startValue, endValue] = records[new URL(route.request().url()).pathname.split("/")[4]];
-    return route.fulfill({json: {county: {fips}, metrics: [{
-      key: "gross-domestic-product", source: "BEA", frequency: "Annual", units: "Thousands of dollars",
+    return route.fulfill({json: {county: {fips}, meta: {cacheTtlSeconds: 60}, metrics: [{
+      key: "gross-domestic-product", label: "GDP", source: "BEA", frequency: "Annual", units: "Thousands of dollars",
       valueKind: "currency-thousands", seriesId: "GDP" + fips, seriesUrl: "https://fred.stlouisfed.org/series/GDP" + fips,
       latest: {date:"2025-01-01", value: 42},
       observations: [{date:"2020-01-01",value:startValue},{date:"2024-01-01",value:endValue}],
     }]}});
   });
+}
+
+test("two-year comparisons keep all counties and the source observations when the reader changes the question", async ({page}) => {
+  await trendEconomy(page);
   const d = await start(page);
   await ask(page, "Compare GDP in Potter, Randall and Lubbock counties in Texas in 2020 and 2024");
   await expect(d.getByText(/Randall County had the largest increase/)).toBeVisible();
@@ -626,4 +629,69 @@ test("moving from one county to two keeps the years and shows a partial result w
   await expect(d.getByText(/had the larger/)).toHaveCount(0);
   await d.getByRole("button", {name:"Compare latest figures"}).click();
   await expect(d.getByText(/direct difference is unavailable/)).toBeVisible();
+});
+
+test("trend navigation uses the displayed order, growth unit and reporting years", async ({page}) => {
+  await trendEconomy(page);
+  const d = await start(page);
+  await ask(page, "Compare GDP in Potter, Randall and Lubbock counties in Texas in 2020 and 2024");
+  await ask(page, "Rank them by growth");
+  const results = d.locator("a[data-fetch-result]");
+  await expect(results).toHaveText(["Open Randall County data","Open Potter County data","Open Lubbock County data"]);
+  await expect(d.getByRole("region",{name:"Randall County, TX"})).toContainText("+150%");
+  await ask(page, "Open the second result");
+  const selected = page.getByRole("region", {name:"Selected reporting years for GDP"});
+  await expect(page).toHaveURL(/\/texas\/potter\/economic-data\?/);
+  await expect(selected).toBeFocused();
+  await expect(selected.getByRole("listitem")).toHaveText(["2020 · $10M","2024 · $23M"]);
+  await page.getByRole("button", {name:"Back to my results"}).click();
+  await expect(results.first()).toHaveText("Open Randall County data");
+  await d.getByRole("button",{name:"Compare dollar changes"}).click();
+  await expect(results.first()).toHaveText("Open Potter County data");
+  await ask(page, "Take me to the winner");
+  await expect(selected).toBeFocused();
+  await expect(selected).toContainText("2024 · $23M");
+  await page.getByRole("button", {name:"Back to my results"}).click();
+  let releaseRecord!: () => void;
+  const waiting = new Promise<void>(resolve => { releaseRecord = resolve; });
+  await page.route("**/v1/counties/texas/randall/economic-data", async route => {
+    await waiting;
+    await route.fallback();
+  });
+  await ask(page, "Open the county that grew fastest");
+  try {
+    await expect(page).toHaveURL(/\/texas\/randall\/economic-data\?/);
+    await expect(page.locator(".economic-data-status")).toContainText("Loading economic indicators");
+    await expect(selected).toHaveCount(0);
+  } finally { releaseRecord(); }
+  await expect(selected).toBeFocused();
+  await expect(selected).toHaveClass(/fetch-arrival-target/);
+  await expect(selected.getByRole("listitem")).toHaveText(["2020 · $1M","2024 · $2.5M"]);
+});
+
+test("opening a trend leader keeps tied or incomplete results in the chat", async ({page}) => {
+  await trendEconomy(page, {
+    potter:["48375",100,80], randall:["48381",1000,800], lubbock:["48303",100,99],
+  });
+  const d = await start(page);
+  await ask(page, "Compare GDP in Potter, Randall and Lubbock counties in Texas in 2020 and 2024");
+  await expect(d.getByText(/Potter County and Randall County tied for the largest decline/)).toBeVisible();
+  await ask(page, "Open the winner");
+  await expect(d.getByText(/These places tie.*Potter County, TX, Randall County, TX/)).toBeVisible();
+  await ask(page, "Open Randall County, Texas");
+  await expect(page).toHaveURL(/\/texas\/randall\/economic-data\?/);
+  await expect(page.getByRole("region", {name:"Selected reporting years for GDP"})).toBeFocused();
+  await page.getByRole("button", {name:"Back to my results"}).click();
+  await ask(page, "Open the fastest-growing county");
+  await expect(d.getByText(/no single ranked result/)).toBeVisible();
+  await ask(page, "What about 1980 to 2024?");
+  await expect(d.getByText(/needs two matching published periods/)).toBeVisible();
+  await ask(page, "Take me to the winner");
+  await expect(d.getByText(/no single ranked result/)).toBeVisible();
+  await expect(d.getByRole("button", {name:"Highest change first"})).toHaveCount(0);
+  await expect(page).toHaveURL(/\/texas\/randall\/economic-data\?/);
+  await ask(page, "Open the last result");
+  const selected = page.getByRole("region", {name:"Selected reporting years for GDP"});
+  await expect(page).toHaveURL(/\/texas\/lubbock\/economic-data\?/);
+  await expect(selected.getByRole("listitem")).toHaveText(["1980 · No published figure","2024 · $99K"]);
 });

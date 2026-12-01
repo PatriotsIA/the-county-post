@@ -53,6 +53,7 @@ export function countyTrend(places: ComparisonPlace[], series: (CountySeries | n
   const anyValue = [...start, ...end].some(r => r?.value !== undefined);
   const unavailable = series.every(s => s === null);
   let outcome: FetchOutcome = unavailable ? "unavailable" : anyValue ? "partial" : "empty";
+  let ranking: { changes: number[]; leaders: ComparisonPlace[]; fastest: ComparisonPlace[] } | undefined;
   let summary: string;
   if (!complete || series.length !== available.length || !from || !to || from >= to || !comparablePeriod(start) || !comparablePeriod(end)) {
     summary = "A change comparison needs two matching published periods for all selected places.";
@@ -66,15 +67,26 @@ export function countyTrend(places: ComparisonPlace[], series: (CountySeries | n
     outcome = "answer";
     const min = Math.min(...changes), max = Math.max(...changes);
     const decline = requested.direction === "decline" || (!requested.direction && max <= 0);
+    const rates = requested.amount ? changes.map((change, i) => {
+      const baseline = start[i]?.value;
+      return baseline !== undefined && baseline > 0 ? change / baseline * 100 : undefined;
+    }) : changes;
+    const peak = rates.every(rate => rate !== undefined) ? Math.max(...rates) : 0;
+    ranking = { changes, leaders: [], fastest: places.filter((_, i) =>
+      peak > 0 && rates[i] !== undefined && rates[i] > 0 && Math.abs(rates[i] - peak) < 1e-8) };
     if (min === 0 && max === 0) summary = "The figure was unchanged in each selected place.";
     else if (decline && min >= 0) summary = "None of the selected places recorded a decline.";
     else if (!decline && max <= 0) summary = "None of the selected places recorded an increase.";
-    else if (Math.abs(max - min) < 1e-8) summary = "All selected places had the same change.";
+    else if (Math.abs(max - min) < 1e-8) {
+      ranking.leaders = places;
+      summary = "All selected places had the same change.";
+    }
     else {
       const candidates = changes.filter(change => decline ? change < 0 : change > 0);
       const magnitudes = candidates.map(Math.abs);
       const best = (decline ? -1 : 1) * (requested.least ? Math.min(...magnitudes) : Math.max(...magnitudes));
       const winners = places.filter((_, i) => Math.abs(changes[i] - best) < 1e-8);
+      ranking.leaders = winners;
       const names = winners.map(place => {
         const name = "fips" in place ? place.displayName : place.name;
         return places.some(other => other !== place && ("fips" in other ? other.displayName : other.name) === name)
@@ -88,5 +100,5 @@ export function countyTrend(places: ComparisonPlace[], series: (CountySeries | n
     if (requested.amount) summary += " Changes are in dollars.";
     else if (start[0]?.kind !== "percent") summary += " Changes are measured as a percentage of the starting figure.";
   }
-  return {from, to, start, end, lines, summary, outcome, hasMargin};
+  return {from, to, start, end, lines, summary, outcome, hasMargin, ranking};
 }

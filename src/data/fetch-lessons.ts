@@ -61,6 +61,7 @@ const site: Lesson[] = [
     instructions: [
       "Open Fetch and name the measure and every place you want to compare. Include the state for each county. You can also choose Compare counties or Compare states and use the menus.",
       "Read the year and source beside each figure. You can add another place or ask for a different year. Fetch flags figures that are missing or cannot be compared directly.",
+      "For a change over time, name two years. Try “Rank them by growth” and then “Open the second result.” On an economic data page, Fetch highlights the years you asked about. Back to my results brings back the comparison.",
     ],
     example: "Compare rent and household income in Texas and Oklahoma",
   },

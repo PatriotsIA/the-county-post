@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import type { CountySite } from "../data/counties";
 import {
   fetchCountyEconomicData,
+  economicObservation,
   formatMetricValue,
   type CountyEconomicData as CountyEconomicDataResponse,
   type CountyEconomicMetric,
@@ -60,6 +61,9 @@ export function CountyEconomicSnapshot({ county }: { county: CountySite }) {
 
 export function CountyEconomicData({ county }: { county: CountySite }) {
   const state = useCountyEconomicData(county);
+  const [params] = useSearchParams();
+  const requested = params.get("years") || "";
+  const years = /^(?:19|20)\d{2}(?:,(?:19|20)\d{2})?$/.test(requested) ? [...new Set(requested.split(","))] : [];
 
   return (
     <div className="layout-grid">
@@ -104,7 +108,7 @@ export function CountyEconomicData({ county }: { county: CountySite }) {
           </header>
           <div className="economic-metric-grid">
             {state.data.metrics.map((metric) => (
-              <EconomicMetricCard key={metric.key} metric={metric} />
+              <EconomicMetricCard key={metric.key} metric={metric} years={params.get("series") === metric.key ? years : []} />
             ))}
           </div>
         </section>
@@ -124,7 +128,7 @@ export function CountyEconomicData({ county }: { county: CountySite }) {
   );
 }
 
-function EconomicMetricCard({ metric }: { metric: CountyEconomicMetric }) {
+function EconomicMetricCard({ metric, years }: { metric: CountyEconomicMetric; years: string[] }) {
   return (
     <article id={`econ-${metric.key}`} className="economic-metric-card">
       <div className="economic-metric-heading">
@@ -140,6 +144,13 @@ function EconomicMetricCard({ metric }: { metric: CountyEconomicMetric }) {
           {formatMetricChange(metric)} from {metric.previous ? observationYear(metric.previous.date) : "the prior observation"}
         </p>
       ) : null}
+      {years.length > 0 && <section id={`econ-${metric.key}-years`} aria-label={"Selected reporting years for " + metric.label}>
+        <h4>Selected reporting {years.length === 1 ? "year" : "years"}</h4>
+        <ul>{years.map(year => {
+          const point = economicObservation(metric, year);
+          return <li key={year}>{year} · {point ? formatMetricValue(metric, point.value) : "No published figure"}</li>;
+        })}</ul>
+      </section>}
       <TrendLine observations={metric.observations} label={`${metric.label} recent trend`} />
       <p className="economic-metric-description">{metric.description}</p>
       <a
@@ -188,24 +199,28 @@ function TrendLine({ observations, label }: { observations: FredObservation[]; l
 }
 
 function useCountyEconomicData(county: CountySite): LoadState {
-  const [state, setState] = useState<LoadState>({ status: "loading" });
+  const [state, setState] = useState<LoadState & {fips: string}>({ status: "loading", fips: county.fips });
 
   useEffect(() => {
     const controller = new AbortController();
-    setState({ status: "loading" });
     fetchCountyEconomicData(county.state.slug, county.slug, controller.signal)
-      .then((data) => setState({ status: "loaded", data }))
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        if (data.county?.fips !== county.fips) throw new Error("The economic record did not match this county.");
+        setState({ status: "loaded", fips: county.fips, data });
+      })
       .catch((error) => {
         if (controller.signal.aborted) return;
         setState({
           status: "error",
+          fips: county.fips,
           error: error instanceof Error ? error.message : "County economic data is unavailable.",
         });
       });
     return () => controller.abort();
-  }, [county.slug, county.state.slug]);
+  }, [county.fips, county.slug, county.state.slug]);
 
-  return state;
+  return state.fips === county.fips ? state : { status: "loading" };
 }
 
 function formatMetricChange(metric: CountyEconomicMetric) {

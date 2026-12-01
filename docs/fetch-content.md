@@ -8,6 +8,8 @@ For a county statistic, economic figure, weather report or market quote, choose 
 
 For two counties with comparable median monthly rents, **Show yearly rent difference** multiplies the monthly gap by 12. “Which has the cheaper rent relative to income?” compares the published share of renter households spending at least 35% of income on rent. These two questions can give different answers.
 
+With a multi-year county comparison open, “Rank them by growth” orders the signed changes in the displayed unit. “Open the second result” follows that order. “Take me to the winner” follows the summary, including a smallest increase or a decline when requested. A tie lists the places to choose from. Type “Open Randall County, Texas” or use its data link. A dated county economic link highlights the selected observations on the economic data page. **Back to my results** restores the comparison.
+
 ## Content map
 
 | Reader request | Where the site gets it | Fetch behavior and coverage |
