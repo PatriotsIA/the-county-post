@@ -518,3 +518,54 @@ test("a rent affordability follow-up compares the published burden for the same 
   await expect(d.getByText(/Randall County, TX has the lower published figure by 9 percentage points/)).toBeVisible();
   await expect(d.getByRole("region", {name: "Potter County, TX"})).toContainText("39%");
 });
+
+test("one county can compare economic years, find available years and move the question to another county", async ({page}) => {
+  await economy(page);
+  const d = await start(page);
+  await ask(page, "Compare GDP in Potter County, Texas in 2020 and 2024");
+  await expect(d.getByText(/GDP was \$1\.2M in 2020/)).toBeVisible();
+  await expect(d.getByText(/GDP was \$4M in 2024/)).toBeVisible();
+  await expect(d.getByText(/From 2020 to 2024, GDP increased by \$2\.8M \(233\.33%\)/)).toBeVisible();
+  await d.getByRole("button", {name: "Show available years"}).click();
+  await expect(d.getByText("Available years for GDP in Potter County: 2020, 2024.")).toBeVisible();
+  await ask(page, "What was it in 2021?");
+  await expect(d.getByText(/no published observation for 2021/)).toBeVisible();
+  await ask(page, "How much did it grow since 2020?");
+  await expect(d.getByText(/From 2020 to 2024, GDP increased/)).toBeVisible();
+  await ask(page, "What about Randall County, Texas?");
+  await expect(d.getByText(/From 2020 to 2023, GDP increased by \$1M \(50%\)/)).toBeVisible();
+  await ask(page, "Where did that figure come from?");
+  await expect(d.getByRole("region", {name: "Source, date and units"})).toContainText("GDP48381 · 2020, 2023");
+  await ask(page, "What about 1980 and 2023?");
+  await expect(d.getByText(/no published observation for 1980/)).toBeVisible();
+  await expect(d.getByText(/Randall County’s GDP was \$3M in 2023/)).toBeVisible();
+  await expect(d.getByText(/increased by/)).toHaveCount(0);
+});
+
+test("year-by-year economic answers preserve missing years, inflation basis and rate units", async ({page}) => {
+  const metric = {
+    units: "Thousands of chained 2017 U.S. dollars", valueKind: "currency-thousands",
+    source: "BEA", seriesId: "REALGDP48375", seriesUrl: "https://fred.stlouisfed.org/series/REALGDP48375",
+    key: "real-gross-domestic-product", latest: {date:"2024-01-01", value:1100},
+    previous: {date:"2023-01-01", value:1050}, observations: [{date:"2020-01-01",value:1000}],
+  };
+  await page.route("**/v1/counties/texas/potter/economic-data", r => r.fulfill({json:{
+    county: {fips:"48375"}, metrics: [metric, {...metric, key:"unemployment-rate", label:"Unemployment rate",
+      units:"Percent", valueKind:"percent", latest:{date:"2021-01-01",value:4.7},
+      previous:undefined, observations:[{date:"2020-01-01",value:5.9}]}],
+  }}));
+  const d = await start(page);
+  await ask(page, "Show real GDP for Potter County, Texas in chained 2017 dollars from 2020 through 2024");
+  await expect(d.getByText(/Potter County’s real GDP was \$1\.1M in 2024 \(chained 2017 dollars\)/)).toBeVisible();
+  await expect(d.getByText(/no published observation for 202[12]/)).toHaveCount(2);
+  await expect(d.getByText(/no published observation for 2017/)).toHaveCount(0);
+  await expect(d.getByText(/real GDP was .* in 2023/)).toBeVisible();
+  await ask(page, "Show real GDP over the past five years in Potter County, Texas");
+  await expect(d.getByText(/latest year published for this series is 2024/)).toBeVisible();
+  await expect(d.getByText(/From 2020 to 2024, Real GDP increased by/)).toBeVisible();
+  await ask(page, "How much did unemployment change in Potter County, Texas from 2020 to 2021?");
+  await expect(d.getByText(/decreased by 1.2 percentage points/)).toBeVisible();
+  await ask(page, "Compare GDP in Potter and Randall counties in Texas in 2020");
+  await expect(d.getByRole("heading", {name:"Compare counties",exact:true})).toBeVisible();
+  await expect(d.getByRole("region", {name:"Randall County, TX"})).toBeVisible();
+});

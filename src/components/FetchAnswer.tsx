@@ -6,7 +6,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { forecastTimeZone, selectForecast } from "../lib/fetch-weather";
 import { fetchCountyWeather, weatherPeriodId } from "../lib/county-weather-api";
-import { economicObservation, fetchCountyEconomicData, formatMetricValue } from "../lib/county-economy-api";
+import { economicAnswer, economicKey } from "../lib/fetch-economic-answer";
+import { fetchCountyEconomicData } from "../lib/county-economy-api";
 import type { NewsFeedItem } from "../lib/news-api";
 import { articleTimestamp, feedExcerpt, findFeedArticles } from "../lib/fetch-articles";
 
@@ -325,48 +326,9 @@ async function readAnswer(
     if (asksForGDPPerPerson(question)) return { outcome: "clarification", lines: [perPersonGDPMessage, "Ask for total GDP to see the county figure."] };
     const data = await fetchCountyEconomicData(county.state.slug, county.slug, signal);
     if (data.county?.fips !== county.fips) throw new Error("County mismatch");
-    const real = /\breal\b|inflation.adjusted|chained dollars/i.test(question);
-    const key = /unemployment/i.test(question)
-      ? "unemployment-rate"
-      : /per.capita|per person/i.test(question) && /income/i.test(question)
-        ? "per-capita-personal-income"
-        : /household income/i.test(question)
-          ? "median-household-income"
-          : real
-            ? "real-gross-domestic-product"
-            : "gross-domestic-product";
-    const metric = data.metrics.find((m) => m.key === key);
-    if (!metric || !Number.isFinite(metric.latest?.value))
-      return {
-        outcome: "empty",
-        lines: ["The county economic feed has no published figure for this measure."],
-      };
-    const year = question.match(/\b(?:19|20)\d{2}\b/)?.[0];
-    const observation = economicObservation(metric, year);
-    if (!observation)
-      return {
-        outcome: "empty",
-        lines: [`This series has no published observation for ${year} in the county feed.`],
-        links: [{ title: metric.seriesId, url: metric.seriesUrl }],
-      };
-    const lines = key.endsWith("domestic-product")
-      ? [
-          `${county.displayName}’s ${real ? "real GDP" : "GDP"} was ${formatMetricValue({ ...metric, latest: observation })} in ${observation.date.slice(0, 4)} (${real ? "chained 2017 dollars" : "current dollars"}).`,
-          "This figure covers the whole county. City and metro-area GDP use different boundaries.",
-        ]
-      : [
-          `${metric.label} · ${formatMetricValue({ ...metric, latest: observation })} · ${observation.date.slice(0, 4)}`,
-        ];
-    if (!year && /history|historical|over time/i.test(question)) {
-      for (const point of (metric.observations || []).filter((o) => o.date !== observation.date).slice(-5))
-        lines.push(`${point.date.slice(0, 4)} · ${formatMetricValue({ ...metric, latest: point })}`);
-    }
-    return {
-      lines,
-      recordNotes: [metric.source + " via FRED · " + metric.seriesId + " · " + observation.date.slice(0, 4) + (metric.units ? " · Source units: " + metric.units : "")],
-      targetId: "econ-" + key,
-      links: [{ title: metric.seriesId, url: metric.seriesUrl, credit: `${metric.source} via FRED` }],
-    };
+    const metric = data.metrics.find(m => m.key === economicKey(question));
+    return metric ? economicAnswer(question, county.displayName, metric)
+      : { outcome: "empty", lines: ["The county economic feed has no published figure for this measure."] };
   }
   const weather = await fetchCountyWeather(county.state.slug, county.slug, signal, options.refresh);
   if (weather.county.fips !== county.fips) throw new Error("County mismatch");
@@ -514,6 +476,7 @@ export function ResultLinks({
 export function FetchAnswer({
   recordDetails,
   onRecordDetails,
+  onShowYears,
   refresh,
   visible,
   lookup,
@@ -525,6 +488,7 @@ export function FetchAnswer({
   lookup: AnswerRequest;
   recordDetails?: boolean;
   onRecordDetails?: () => void;
+  onShowYears?: () => void;
   refresh?: Pick<LookupOptions,"since"|"earlier">;
   visible: boolean;
   onNavigate: () => void;
@@ -654,6 +618,8 @@ export function FetchAnswer({
           )}
           {loaded?.final && (
             <div className="fetch-actions">
+              {kind === "gdp" && result.targetId && onShowYears && !result.lines.some(line => line.startsWith("Available years for ")) &&
+                <button onClick={onShowYears}>Show available years</button>}
               {onRecordDetails && <button onClick={() => {
                 if (recordDetails) heading.current?.focus();
                 else focusRecord.current = true;
