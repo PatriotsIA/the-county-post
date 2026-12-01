@@ -90,8 +90,8 @@ export function economicAnswer(question: string, county: string, metric: CountyE
   if (!available.length) return { outcome: "empty", lines: ["The county economic feed has no published figure for this measure."], links };
   const yearsLine = "Available years for " + subject + " in " + county + ": " + available.join(", ") + ".";
   const common = { links, targetId: "econ-" + key };
-  if (/available years for|(?:what|which) years .*available|(?:list|show) (?:the )?available years/i.test(question))
-    return { ...common, lines: [yearsLine, "Enter a year, or ask how it changed between two years."], recordNotes: [credit] };
+  if (/available years for|(?:what|which) years (?:do you have|can i (?:see|compare)|.*(?:available|published))|(?:list|show) (?:the )?available years/i.test(question))
+    return { ...common, availableYears: available, lines: [yearsLine, "Choose or type a year, or ask how it changed between two years."], recordNotes: [credit] };
 
   const periodText = question.replace(/chained 2017 dollars/gi, "");
   const wantsChange = /\b(?:chang(?:e|ed)|grow(?:th|n)?|grew|increased?|decreased?|declined?|rise|rose|fall|fell|difference|gain|drop)\b/i.test(question);
@@ -129,5 +129,6 @@ export function economicAnswer(question: string, county: string, metric: CountyE
   }
   return { ...common, lines, outcome: !shown.length ? "empty" : points.some(p => !p) ? "partial" : "answer",
     targetId: shown.length ? common.targetId : undefined,
+    availableYears: shown.length < years.length ? available : undefined,
     recordNotes: [[credit, shown.sort().join(", "), metric.units && "Source units: " + metric.units].filter(Boolean).join(" · ")] };
 }

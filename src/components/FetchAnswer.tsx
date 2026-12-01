@@ -476,7 +476,7 @@ export function ResultLinks({
 export function FetchAnswer({
   recordDetails,
   onRecordDetails,
-  onShowYears,
+  onEconomicPeriod,
   refresh,
   visible,
   lookup,
@@ -488,7 +488,7 @@ export function FetchAnswer({
   lookup: AnswerRequest;
   recordDetails?: boolean;
   onRecordDetails?: () => void;
-  onShowYears?: () => void;
+  onEconomicPeriod?: (question: string) => void;
   refresh?: Pick<LookupOptions,"since"|"earlier">;
   visible: boolean;
   onNavigate: () => void;
@@ -498,6 +498,13 @@ export function FetchAnswer({
 }) {
   const [action, setAction] = useState<LookupOptions & { lookup: AnswerRequest }>();
   const heading = useRef<HTMLHeadingElement>(null);
+  const focusYearPicker = useCallback((picker: HTMLSelectElement | null) => {
+    if (picker && document.activeElement === heading.current) picker.focus();
+  }, []);
+  function choosePeriod(question: string) {
+    heading.current?.focus();
+    onEconomicPeriod?.(question);
+  }
   const focusRecord = useRef(false);
   const showRecordHeading = useCallback((node: HTMLHeadingElement | null) => {
     if (!node || !visible) return;
@@ -575,6 +582,15 @@ export function FetchAnswer({
           {result.lines.map((line) => (
             <p key={line}>{line}</p>
           ))}
+          {!recordDetails && onEconomicPeriod && result.availableYears && (
+            <label>
+              Reporting year
+              <select ref={focusYearPicker} value="" onChange={e => choosePeriod(e.target.value)}>
+                <option value="" disabled>Choose a year</option>
+                {result.availableYears.map(year => <option key={year}>{year}</option>)}
+              </select>
+            </label>
+          )}
           {visible && result.quoteSymbols && <FetchMarketQuotes key={lookup.question} symbols={result.quoteSymbols} base={base || "/"} onNavigate={onNavigate} />}
           {result.sections?.map((section) => (
             <section key={section.label}>
@@ -618,8 +634,8 @@ export function FetchAnswer({
           )}
           {loaded?.final && (
             <div className="fetch-actions">
-              {kind === "gdp" && result.targetId && onShowYears && !result.lines.some(line => line.startsWith("Available years for ")) &&
-                <button onClick={onShowYears}>Show available years</button>}
+              {kind === "gdp" && result.targetId && onEconomicPeriod && !result.availableYears &&
+                <button onClick={() => choosePeriod("What years do you have?")}>Show available years</button>}
               {onRecordDetails && <button onClick={() => {
                 if (recordDetails) heading.current?.focus();
                 else focusRecord.current = true;
