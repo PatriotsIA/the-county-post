@@ -575,3 +575,55 @@ test("year-by-year economic answers preserve missing years, inflation basis and 
   await expect(d.getByRole("heading", {name:"Compare counties",exact:true})).toBeVisible();
   await expect(d.getByRole("region", {name:"Randall County, TX"})).toBeVisible();
 });
+
+test("two-year comparisons keep all counties and the source observations when the reader changes the question", async ({page}) => {
+  const records: Record<string, [string, number, number]> = {
+    potter: ["48375", 10000, 23000], randall: ["48381", 1000, 2500], lubbock: ["48303", 100, 90],
+  };
+  await page.route("**/v1/counties/texas/*/economic-data", route => {
+    const [fips, startValue, endValue] = records[new URL(route.request().url()).pathname.split("/")[4]];
+    return route.fulfill({json: {county: {fips}, metrics: [{
+      key: "gross-domestic-product", source: "BEA", frequency: "Annual", units: "Thousands of dollars",
+      valueKind: "currency-thousands", seriesId: "GDP" + fips, seriesUrl: "https://fred.stlouisfed.org/series/GDP" + fips,
+      latest: {date:"2025-01-01", value: 42},
+      observations: [{date:"2020-01-01",value:startValue},{date:"2024-01-01",value:endValue}],
+    }]}});
+  });
+  const d = await start(page);
+  await ask(page, "Compare GDP in Potter, Randall and Lubbock counties in Texas in 2020 and 2024");
+  await expect(d.getByText(/Randall County had the largest increase/)).toBeVisible();
+  await expect(d.getByRole("region", {name:"Potter County, TX"})).toContainText("+130%");
+  await ask(page, "Which county grew the least?");
+  await expect(d.getByText(/Potter County had the smallest increase/)).toBeVisible();
+  await ask(page, "Which grew fastest?");
+  await d.getByRole("button", {name:"Compare dollar changes"}).click();
+  await expect(d.getByText(/Potter County had the largest increase.*dollars/)).toBeVisible();
+  await expect(d.getByRole("region", {name:"Potter County, TX"})).toContainText("+$13M");
+  await ask(page, "Which county dropped more?");
+  await expect(d.getByText(/Lubbock County had the largest decline/)).toBeVisible();
+  await expect(d.getByRole("region", {name:"Lubbock County, TX"})).toContainText("-$10,000");
+  await ask(page, "Where did those figures come from?");
+  await expect(d.getByRole("heading", {name:"GDP in current dollars · 2020"})).toBeVisible();
+  await expect(d.getByRole("heading", {name:"GDP in current dollars · 2024"})).toBeVisible();
+  await expect(d.getByRole("link", {name:"BEA via FRED"})).toHaveCount(6);
+  await expect(d.getByText(/42,000/)).toHaveCount(0);
+  await ask(page, "What about 1980 to 2024?");
+  for (const county of ["Potter","Randall","Lubbock"]) {
+    await expect(d.getByRole("region", {name:county+" County, TX"})).toContainText("No published figure for 1980.");
+  }
+  await expect(d.getByText(/had the largest/)).toHaveCount(0);
+  await ask(page, "Which grew fastest from 2020 to 2024?");
+  await expect(d.getByText(/Randall County had the largest increase/)).toBeVisible();
+});
+
+test("moving from one county to two keeps the years and shows a partial result without ranking", async ({page}) => {
+  await economy(page);
+  const d = await start(page);
+  await ask(page, "What was GDP in Potter County, Texas in 2020 and 2024?");
+  await ask(page, "Compare that with Randall County, Texas");
+  await expect(d.getByRole("region", {name:"Potter County, TX"})).toContainText("+233.33%");
+  await expect(d.getByRole("region", {name:"Randall County, TX"})).toContainText("No published figure for 2024.");
+  await expect(d.getByText(/had the larger/)).toHaveCount(0);
+  await d.getByRole("button", {name:"Compare latest figures"}).click();
+  await expect(d.getByText(/direct difference is unavailable/)).toBeVisible();
+});

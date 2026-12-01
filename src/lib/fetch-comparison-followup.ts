@@ -58,3 +58,17 @@ export function requestedResult(question: string): number | "low" | "high" | und
   if (position >= 0) return position;
   if (/^[1-9]\d*(?:st|nd|rd|th)?$/.test(part)) return parseInt(part, 10) - 1;
 }
+
+// A trend reply may reuse the displayed places only when the whole question
+// describes a change, its unit and/or its reporting years.
+export function trendReply(text: string) {
+  const reply = text.trim().toLowerCase().replace(/[.!?]+$/, "");
+  const period = /(?:^|\s)(?:(?:(?:from|between|in) )?(?:19|20)\d{2} (?:to|and|through) (?:19|20)\d{2}|since (?:19|20)\d{2})$/.exec(reply);
+  const subject = (period ? reply.slice(0, period.index) : reply).trim();
+  if (period && /^(?:what about|how about|and|compare them|how did they compare)?$/.test(subject)) return true;
+  if (/^(?:and )?(?:in dollars|as a percentage|by percentage)$/.test(subject)) return true;
+  const phrasing = subject.replace(/ (?:in dollars|by (?:dollar )?amount|as a percentage)$/, "");
+  return /^(?:who|which(?: (?:one|county|place))?) (?:grew|gained|increased|rose|fell|dropped|declined) (?:the )?(?:more|most|less|least|faster|fastest)$/.test(phrasing)
+    || /^which (?:one|place|county) had the (?:largest|biggest|greatest|smallest) (?:dollar |percentage )?(?:increase|decline|drop|growth)$/.test(phrasing)
+    || /^(?:how (?:much )?did (?:they|each(?: county)?|those counties) change|(?:compare |show )?(?:the )?(?:change|growth))$/.test(phrasing);
+}
