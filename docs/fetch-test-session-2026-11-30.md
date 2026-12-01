@@ -104,3 +104,17 @@ A second pilot used a 390-pixel-wide Chromium viewport. It exercised 43 reader t
 The help menu offers the same follow-up questions by touch or keyboard. Source selection and returning to the figures preserve keyboard focus. Survey ranges use each record’s published margin of error. Source links and dates remain subject to availability in the underlying county record.
 
 Build 5 passed all 43 reader-turn checks on the hosted preview. The final Fetch release bundle passed 174 checks across Chromium, Firefox and mobile WebKit without retries. A separate three-turn check distinguished the reply “Okay” from the explicit weather request for Okay, Oklahoma. The weather request reached Wagoner County. Keyboard checks at viewport widths of 320, 390 and 800 pixels opened the two Census tables for statewide rent and income in new tabs, returned focus to the help control and found no horizontal overflow in the results. These were browser checks. Physical-device and human screen-reader sessions remain open.
+
+## December 1 follow-up on the team preview
+
+Build 6 passed a 20-turn replay of the housing, navigation, weather, market and newsroom questions and all 43 earlier reader-turn checks. The following checks used the published data services.
+
+| Reader task | Observed result |
+| --- | --- |
+| Compare Potter, Randall and Lubbock rents. Sort highest first, then ask for the cheapest. | The page opened Potter County and focused its $1,022 median gross rent. The marker appeared on the housing figure. |
+| Ask how much the Potter–Randall gap amounts to per year. Then compare rent relative to income. | The two monthly rents differed by $148, or $1,776 over 12 months. The separate rent-burden estimates were 36.5% in Potter and 31.5% in Randall. Fetch explained the 35% threshold and flagged overlapping margins of error. |
+| Sort two three-place comparisons and open the second result. Return to the results. | Multnomah, Wake, Fresno, Orleans Parish, Anchorage Municipality and Maui each matched their own published amount, source and survey period. Both destinations received keyboard focus and **Back to my results** restored the sorted list. |
+| Ask whether the 500-pound steer quote is per head or per hundred pounds. | Fetch kept the auction, weight class, report date and quote. It explained that one hundredweight is 100 pounds of live weight. |
+| Open the source explanation on a 320 by 500 pixel screen. | The source heading became visible and received keyboard focus. Closing it returned focus to the answer. Source links and keyboard controls also passed at widths of 320, 390 and 800 pixels. |
+
+The geography suite passed all 177 checks using controlled responses. It exercised every one of the 3,143 county editions and the 51 state-level editions. The hosted data checks above independently sampled real records. A separate saved-chat check caught a refresh losing the single-answer source panel. The regression test opens a saved GDP answer, requests an update and checks that its original source, county and year are still displayed.

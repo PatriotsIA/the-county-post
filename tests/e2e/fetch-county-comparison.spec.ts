@@ -492,6 +492,11 @@ test("a source follow-up keeps the specific economic observation and source link
   await ask(page, "Back to the answer");
   await expect(record).toBeHidden();
   expect(requests).toBe(original);
+  await d.getByRole("button", {name: "Source, date and units"}).click();
+  await d.getByRole("button", {name: "Past chats"}).click();
+  await d.getByRole("button", {name: "What was GDP in Potter County, Texas in 2020?", exact: true}).click();
+  await d.getByRole("button", {name: "Check for updates"}).click();
+  await expect(record).toContainText("BEA via FRED · GDP48375 · 2020");
 });
 
 test("a rent affordability follow-up compares the published burden for the same two places", async ({ page }) => {
