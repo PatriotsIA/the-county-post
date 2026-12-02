@@ -1,11 +1,12 @@
 import { asksForLowerFigure, comparisonRank, placeCorrection, removalName } from "./fetch-comparison-followup";
+import { asksForGDPPerPerson, perPersonGDP } from "./fetch-survey-measures";
 import { getExactSearchState } from "../data/place-search";
 import { states, type StateSite } from "../data/states";
 
 import { explicitCounty, requestedPlace } from "./fetch-guide";
 
 const incomePerPerson = /per (capita|person) income|income per (capita|person)/i;
-export const countyCountQuestion = /\b(?:how many|more|number of|count of|fewer) counties\b|\bcounty counts?\b/i;
+export const countyCountQuestion = /\b(?:how many|more|most|fewest|number of|count of|fewer) counties\b|\bcounty counts?\b/i;
 export const stateMeasures = [
   {
     key: "population",
@@ -13,6 +14,10 @@ export const stateMeasures = [
     pattern:
       /\b(population|populations|populous|residents|(?:more|fewer|most|fewest) people|(?:people|folks) (?:live|reside)|pop growth)\b/i,
   },
+  { key: "gdp", label: "GDP in current dollars", pattern: /\b(?:GDP|gross domestic product)\b/i },
+  { key: "gdpPerCapita", label: "GDP per capita", pattern: perPersonGDP },
+  { key: "violentCrime", label: "Reported violent crime rate", pattern: /\bviolent (?:offenses?|crime)\b/i },
+  { key: "propertyCrime", label: "Reported property crime rate", pattern: /\bproperty (?:offenses?|crime)\b/i },
   {
     key: "counties",
     label: "Counties in the directory",
@@ -98,8 +103,12 @@ export function namedStates(text: string) {
   return [...new Set(stateMentions(text).map(m => m.state))];
 }
 
-const unsupportedMeasure = /\b(gdp|unemployment|inflation|poverty|homeownership|broadband|uninsured|disability|school enrollment|commute|vacancy|labor force|traffic deaths|tax(?:es)?|voter turnout|crime|(?:average|mean) (?:\w+ ){0,2}(?:rent|income|age|prices?|value)|household size|cost of living|land area|density|weather)\b/i;
-const stateAddition = /^(?:please )?(?:add|include|and|also compare|compare (?:it|that|this|them) (?:to|with)|(?:compared? (?:to|with)|versus|vs\.?))\s+/i;
+const unsupportedMeasure = /\b(unemployment|inflation|poverty|homeownership|broadband|uninsured|disability|school enrollment|commute|vacancy|labor force|traffic deaths|tax(?:es)?|voter turnout|(?:average|mean) (?:\w+ ){0,2}(?:rent|income|age|prices?|value)|household size|cost of living|land area|density|weather)\b/i;
+const stateAddition = /^(?:please )?(?:add|include|and|also compare|(?:how (?:does|did|do) (?:it|that|this|they|those) compare|compare (?:it|that|this|them)) (?:to|with|against)|(?:compared? (?:to|with)|versus|vs\.?))\s+/i;
+export function addedStates(text: string) {
+  const rest = text.replace(stateAddition, "").replace(/(?:\s+(?:in|for) (?:19|20)\d{2})?[.!?]*$/, "");
+  return stateAddition.test(text) && (getExactSearchState(rest) || explicitStateList(rest));
+}
 function stateOnlyReply(text: string) {
   return getExactSearchState(text.replace(/^(?:(?:what|how) about|just|only|now|and|in|for)\s+/i, "")
     .replace(/\s+(?:in |for )?(?:19|20)\d{2}(?=[?.!]*$)/i, "")
@@ -126,8 +135,13 @@ export function isSingleStateAnswer(query: Comparison) {
   return query.places.length === 1 && !query.editingStates;
 }
 
+function replacementStateList(text: string) {
+  const list = /^(?:what|how) about (.+?)[?.!]*$/i.exec(text)?.[1];
+  return !!list && explicitStateList(list) && namedStates(list).length > 1;
+}
+
 export function stateScopeFollowup(text: string) {
-  return stateOnlyReply(text) || (stateAddition.test(text) && getExactSearchState(text.replace(stateAddition, "").replace(/[.?!]+$/, "")));
+  return stateOnlyReply(text) || addedStates(text) || replacementStateList(text);
 }
 
 const stateList = new RegExp(
@@ -152,6 +166,16 @@ export function explicitStateList(text: string) {
         !/^\s+(?:city|county|parish|borough)\b/i.test(text.slice(m.index + m[0].length)),
     )
   );
+}
+
+const nationalScope = /\b(?:in|across|of) (?:the )?(?:country|nation|United States|U\.?S\.?(?:A\.?)?)(?=\W|$)|\bnationwide\b/i;
+export function nationalStateRanking(text: string, prior?: Comparison) {
+  if (!/\b(?:which|what) (?:U\.?S\.? )?state (?:has|had|is|was) (?:the )?(?:highest|lowest|largest|smallest|most|fewest|cheapest)\b/i.test(text)) return false;
+  if (namedStates(text).length || (!countyCountQuestion.test(text) && /\b(?:county|counties|city|cities)\b/i.test(text))) return false;
+  if (!stateMeasures.some(m => m.pattern.test(text)) && !/\bcrime\b/i.test(text)) return false;
+  const subject = text.replace(nationalScope, "").replace(/\b(?:in|for|of) (?:19|20)\d{2}\b/gi, "");
+  if (/\b(?:in|among|within|across|of|between)\b/i.test(subject)) return false;
+  return nationalScope.test(text) || (prior?.places.length ?? 0) < 2;
 }
 
 export function comparisonQuestion(
@@ -180,7 +204,8 @@ export function comparisonQuestion(
   const rank = prior && comparisonRank(text, stateMeasures);
   if (/^(?:please )?(?:open|go to|take me to|navigate to|find articles)\b/i.test(text)) return;
   if (/\b(county|parish|borough)\b/i.test(text) && !/county counts?/i.test(text)) return;
-  const named = everyState.test(text)
+  const nationwide = nationalStateRanking(text, prior);
+  const named = everyState.test(text) || nationwide
     ? states.filter((s) => s.abbr !== "DC" || /\b(?:DC|District of Columbia)\b/i.test(text))
     : namedStates(text);
   const localReference = /\b(?:my state|our state|this state|here)\b/i.test(text);
@@ -195,9 +220,18 @@ export function comparisonQuestion(
   if (named.length === 1 && !stateFigureSubject(text) && explicitCounty(text)) return;
   if (!named.length && (edition || prior) && !refersToEdition && requestedPlace(text)) return;
   const perCapita = incomePerPerson.test(text);
+  const perPerson = asksForGDPPerPerson(text);
   const metrics = stateMeasures
     .filter(
-      (m) => m.pattern.test(text) && !(m.key === "income" && perCapita && !/household income/i.test(text)),
+      (m) => {
+        if (m.key === "gdpPerCapita") return perPerson;
+        if (m.key === "gdp" && perPerson) return false;
+        if ((m.key === "violentCrime" || m.key === "propertyCrime") && /\bcrime\b/i.test(text)) {
+          const specific = /\b(violent|property)\b/i.test(text);
+          return !specific || (m.key === "violentCrime" ? /\bviolent\b/i : /\bproperty\b/i).test(text);
+        }
+        return m.pattern.test(text) && !(m.key === "income" && perCapita && !/household income/i.test(text));
+      },
     )
     .map((m) => m.key);
   let years = [...new Set((text.match(/\b(?:19|20)\d{2}\b/g) || []).map(Number))];
@@ -208,12 +242,17 @@ export function comparisonQuestion(
     text,
   );
   if (growth && years.length < 2) years = [...new Set([years[0] || 2020, 2025])];
+  const latest = /^(?:(?:what|how) about |show (?:me )?)?(?:the )?(?:latest|current|most recent|newest|now)(?: (?:available )?(?:year|figures?|numbers?|data))?[.?!]*$/i.test(text);
   const adding = stateAddition.test(text) && !/\binstead\b/i.test(text);
-  const replying = !!stateOnlyReply(text) || (refersToEdition && /^(?:(?:what|how) about )?(?:my|this|our) state[.?!]*$/i.test(text));
+  const replying = !!stateOnlyReply(text) || replacementStateList(text) || (refersToEdition && /^(?:(?:what|how) about )?(?:my|this|our) state[.?!]*$/i.test(text));
   const followup = prior && !/\b(weather|forecast|news|open|take me|stories|tour|help)\b/i.test(text) &&
-    (adding || replying || (!named.length && !asksCompare && (rank || metrics.length || years.length)));
+    (latest || adding || replying || (!named.length && !asksCompare && (rank || metrics.length || years.length || /\b(?:arrests?|murder|homicide|burglary|theft)\b/i.test(text))));
   const numeric = /\b(higher|lower|more|less|fewer|bigger|larger|smaller|highest|lowest)\b/i.test(text);
-  const unsupported = unsupportedMeasure.test(text);
+  const unsupportedGDP = metrics.some(m => m === "gdp" || m === "gdpPerCapita") &&
+    /\b(?:real|inflation.adjusted|chained|deflator|growth|grew|share|combined|sum)\b/i.test(text);
+  const unsupportedCrime = /\b(?:murder|homicide|burglary|theft|arrests?)\b/i.test(text) ||
+    (metrics.some(m => m === "violentCrime" || m === "propertyCrime") && /\b(?:how many|counts?|total)\b/i.test(text));
+  const unsupported = unsupportedMeasure.test(text) || unsupportedGDP || unsupportedCrime;
   if (
     !asksCompare &&
     !(places.length && (metrics.length || (unsupported && named.length && !/weather/i.test(text)))) &&
@@ -224,18 +263,20 @@ export function comparisonQuestion(
   if (/\b(news|stories|articles|coverage|forecasts?|notices)\b/i.test(text)) return;
   if (!places.length && !prior && !/\bstates?\b/i.test(text)) return;
   const surveyTrend =
-    metrics.some((m) => m !== "population" && m !== "counties") &&
+    stateMeasures.some(m => "table" in m && metrics.includes(m.key)) &&
     /\b(growth|grew|grown|changed|trend|history|gone up|risen|increased|decreased|over time)\b/i.test(text);
   return {
-    rank: rank || (asksForLowerFigure(text) ? "low" : undefined),
-    surveyPeriod: singleSurveyPeriod || (followup && !years.length && prior?.surveyPeriod) || false,
+    rank: rank || (asksForLowerFigure(text) ? "low" : followup ? prior.rank : undefined),
+    surveyPeriod: singleSurveyPeriod || (followup && !latest && !years.length && prior?.surveyPeriod) || false,
     editingStates: /^compare (?:the )?states[?!.]*$/i.test(text) || (followup && !named.length && prior.editingStates) || undefined,
     places: followup && adding
       ? [...new Set([...prior.places, ...places])]
       : places.length ? places : prior?.places || [],
     metrics: unsupported ? [] : metrics.length ? metrics : followup ? prior.metrics : [],
-    years: years.length ? years : followup ? prior.years : [],
-    guidance: unsupported
+    years: years.length ? years : followup && !latest ? prior.years : [],
+    guidance: unsupportedGDP ? "The statewide GDP series gives annual output in current dollars. Ask for GDP or GDP per capita for a particular year."
+      : unsupportedCrime ? "The statewide release provides violent and property offense rates per 100,000 reporting population for 2025. You can ask for either rate."
+      : unsupported
       ? places.length === 1
         ? `Fetch has no statewide figure for that measure in ${places[0].name}. You can ask for statewide population, GDP or median rent, or name a county to check its data.`
         : "The state measures available here are listed below. Pick one, or open a state edition for its coverage."

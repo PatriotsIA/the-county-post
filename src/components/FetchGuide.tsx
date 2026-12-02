@@ -40,7 +40,7 @@ import { cityCrimeAnswer, crimeStatistic } from "../lib/fetch-city-crime";
 import { FetchAnswer, ResultLinks, type AnswerRequest } from "./FetchAnswer";
 import { tourLessons, tourTitles, type TourGuide } from "../data/fetch-lessons";
 import { atlasTopic, publishedMeasureQuestion } from "../lib/fetch-atlas-topics";
-import { comparisonQuestion, explicitStateList, isSingleStateAnswer, stateFigureSubject, stateScopeFollowup, type Comparison } from "../lib/fetch-state-comparison";
+import { addedStates, comparisonQuestion, explicitStateList, isSingleStateAnswer, nationalStateRanking, stateFigureSubject, stateScopeFollowup, type Comparison } from "../lib/fetch-state-comparison";
 import { asksForGDPTotal, addCountiesToStateComparison, countyComparisonQuestion, countyJurisdictionWord, countyMeasures, regionalCountyComparison, linkedComparisonResults, placeLabel, type CountyComparison } from "../lib/fetch-county-comparison";
 import { FetchCountyComparison } from "./FetchCountyComparison";
 import { FetchStateComparison } from "./FetchStateComparison";
@@ -1080,20 +1080,30 @@ export default function FetchGuide({
       }
     }
     if (regionalQuestion(original)) { setQuery(""); return; }
-    const measureScope = view.mode === "compare" && isSingleStateAnswer(view.query) ? view.query.places[0]
-      : view.mode === "welcome" && !county ? state : undefined;
-    const statistics = editionStatisticsQuestion(original, county, state, view.mode === "editionStatistics" ? view : undefined, measureScope);
-    if (statistics) {
+    const previousStates: Comparison | undefined = view.mode === "compare" ? view.query
+      : view.mode === "editionStatistics" && view.state && !view.county ? {
+        places: [view.state],
+        metrics: view.detail === "crime" ? ["violentCrime", "propertyCrime"] : view.detail ? [view.detail] : [],
+        years: view.year ? [Number(view.year)] : [],
+      } : undefined;
+    if (view.mode === "editionStatistics" && previousStates && requestedFigureHelp(question) === "sources") {
       setQuery("");
-      setView({...statistics, mode: "editionStatistics"});
+      setView({mode: "compare", query: {...previousStates, metrics: previousStates.metrics.length ? previousStates.metrics : ["population", "gdp"]}, topic: "sources"});
       return;
     }
-    const stateReply = stateScopeFollowup(question);
-    let previousStates = view.mode === "compare" ? view.query : undefined;
-    if (stateReply && view.mode === "editionStatistics" && view.state && !view.county && !view.detail) {
-      previousStates = {places: [view.state], metrics: [], years: view.year ? [Number(view.year)] : []};
+    const measureScope = previousStates && isSingleStateAnswer(previousStates)
+      ? {state: previousStates.places[0], year: previousStates.years.length === 1 ? String(previousStates.years[0]) : undefined}
+      : view.mode === "welcome" && !county ? {state} : undefined;
+    const addingStates = previousStates && addedStates(question);
+    if (!addingStates) {
+      const statistics = editionStatisticsQuestion(original, county, state, view.mode === "editionStatistics" ? view : undefined, measureScope);
+      if (statistics) {
+        setQuery("");
+        setView({...statistics, mode: "editionStatistics"});
+        return;
+      }
     }
-    if (stateFigureSubject(question) || (previousStates && stateReply)) {
+    if (stateFigureSubject(question) || nationalStateRanking(question, previousStates) || (previousStates && stateScopeFollowup(question))) {
       const figures = comparisonQuestion(question, previousStates, county?.state || state);
       if (figures) {
         setQuery("");
@@ -1398,7 +1408,7 @@ export default function FetchGuide({
         (removalName(question) || (addedState && getExactSearchState(addedState[1]))))) {
       const comparison = comparisonQuestion(
         question,
-        view.mode === "compare" ? view.query : undefined,
+        previousStates,
         stateContext,
       );
       if (comparison) {
@@ -1497,7 +1507,7 @@ export default function FetchGuide({
       !locality &&
       comparisonQuestion(
         question,
-        view.mode === "compare" ? view.query : undefined,
+        previousStates,
         stateContext,
       );
     if (comparison) {

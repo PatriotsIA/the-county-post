@@ -10,6 +10,7 @@ import { tourLessons } from "../data/fetch-lessons";
 import { countyAtlasDomains } from "./county-atlas-api";
 import { answerLabels, type ContentLink } from "./fetch-content";
 import { countyMeasures } from "./fetch-county-comparison";
+import { editionDetails } from "./fetch-edition-statistics";
 import { stateMeasures } from "./fetch-state-comparison";
 import type { CityArea } from "./fetch-city";
 
@@ -159,7 +160,7 @@ function viewFrom(v: unknown): FetchView {
   const r = record(v);
   switch (r.mode) {
     case "editionStatistics":
-      return {mode: r.mode, ...fields({county: optional(county), state: optional(state), year: optional(string), detail: optional(oneOf(["crime", "gdpPerCapita"] as const)), matches: optional(list(county))})(r)};
+      return {mode: r.mode, ...fields({county: optional(county), state: optional(state), year: optional(string), detail: optional(oneOf(editionDetails)), matches: optional(list(county))})(r)};
     case "regionCounty":
       return { mode: r.mode, ...fields({ matches: nonempty(county), prompt: string })(r) };
     case "regionOverlap":

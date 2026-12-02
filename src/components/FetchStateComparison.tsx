@@ -1,6 +1,9 @@
 import { FetchComparisonOverview } from "./FetchRegionStatistics";
 import type { FigureTopic } from "../lib/fetch-figure-help";
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { statewideCrime } from "../lib/county-crime";
+import { areaId, gdpPerResident, useStatistics } from "../lib/fetch-statistics-snapshot";
 import { stateData, populationSource } from "../lib/fetch-state-data";
 import { states } from "../data/states";
 import { getCountiesForState } from "../data/counties";
@@ -25,7 +28,10 @@ export function FetchStateComparison({
   onNavigate: () => void;
 }) {
   const { places, metrics, years } = query;
+  const snapshot = useStatistics(metrics.includes("gdp") || metrics.includes("gdpPerCapita"));
   const single = isSingleStateAnswer(query);
+  const large = places.length > 8;
+  const [editorOpen, setEditorOpen] = useState(false);
   const showSources = topic === "sources";
   const slots = Math.min(states.length, Math.max(2, places.length + 1));
   return (
@@ -38,12 +44,33 @@ export function FetchStateComparison({
         stateMeasures
           .filter((m) => metrics.includes(m.key))
           .map((m) => {
-            const currency = ["rent", "income", "perCapita", "homeValue"].includes(m.key);
+            const gdp = m.key === "gdp" || m.key === "gdpPerCapita";
+            const crime = m.key === "violentCrime" || m.key === "propertyCrime";
+            const crimeSource = crime ? statewideCrime(places[0].abbr).source : undefined;
+            if (gdp && !snapshot.data) return <p key={m.key}>{snapshot.failed ?
+              <>Fetch couldn’t load the GDP figures. <button onClick={snapshot.retry}>Try again</button></> : "Loading GDP figures…"}</p>;
+            const currency = gdp || ["rent", "income", "perCapita", "homeValue"].includes(m.key);
             const format = (v: number) => (currency ? money.format(v) : number.format(v));
-            return (m.key === "population" ? (years.length ? years : [2025]) : [0]).map((year) => {
+            const latest = gdp ? snapshot.data!.years.at(-1)! : 2025;
+            const periods = m.key === "population" || gdp || crime ? (years.length ? years : [latest]) : [0];
+            return periods.map((year) => {
               const values = places.map((state) => {
                 const row = stateData[state.name];
                 if (m.key === "population") return { value: row?.population[year], margin: undefined };
+                if (m.key === "gdp" || m.key === "gdpPerCapita") {
+                  const data = snapshot.data!;
+                  const i = data.years.indexOf(year);
+                  const id = areaId(state);
+                  const record = id ? data.areas[id] : undefined;
+                  const thousands = record?.g?.[i];
+                  const value = m.key === "gdpPerCapita" ? gdpPerResident(thousands, record?.p[i])
+                    : thousands == null ? undefined : thousands * 1000;
+                  return {value, margin: undefined};
+                }
+                if (m.key === "violentCrime" || m.key === "propertyCrime") {
+                  const rates = statewideCrime(state.abbr);
+                  return {value: year === 2025 ? rates[m.key === "violentCrime" ? "violent" : "property"] : undefined, margin: undefined};
+                }
                 if (m.key === "counties")
                   return {
                     value: years.length ? undefined : getCountiesForState(state.slug).length,
@@ -56,30 +83,22 @@ export function FetchStateComparison({
                 return { value: pair?.[0], margin: pair?.[1] };
               });
               const period =
-                m.key === "population"
+                gdp ? `${year} · current dollars` + (m.key === "gdpPerCapita" ? " per resident, using the July population estimate" : "")
+                : crime ? `${year} · offenses per 100,000 reporting population`
+                : m.key === "population"
                   ? `July 1, ${year}`
                   : m.key === "counties"
                     ? "Current site directory"
                     : "2020–2024 survey estimate";
-              const source = (
-                <a
-                  href={
-                    m.key === "population"
-                      ? populationSource
-                      : "table" in m
-                        ? "https://data.census.gov/table/ACSDT5Y2024." + m.table
-                        : "/states"
-                  }
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {m.key === "counties"
-                    ? "County Post directory"
-                    : "table" in m
-                      ? "Census survey table " + m.table
-                      : "Census population estimates · Vintage 2025"}
-                </a>
-              );
+              let citation = {url: populationSource, name: "Census population estimates · Vintage 2025"};
+              if (gdp) citation = {url: snapshot.data!.bea, name: "BEA GDP · " + snapshot.data!.beaRelease};
+              else if (crimeSource) citation = crimeSource;
+              else if ("table" in m) citation = {url: "https://data.census.gov/table/ACSDT5Y2024." + m.table, name: "Census survey table " + m.table};
+              else if (m.key === "counties") citation = {url: "/states", name: "County Post directory"};
+              const source = <>
+                <a href={citation.url} target="_blank" rel="noreferrer">{citation.name}</a>
+                {m.key === "gdpPerCapita" && <> · <a href={snapshot.data!.census} target="_blank" rel="noreferrer">Census population estimates</a></>}
+              </>;
               if (showSources) return (
                 <section key={m.key + year} className="fetch-measure" aria-label={"Sources for " + m.label}>
                   <h4>{m.label}</h4>
@@ -88,15 +107,11 @@ export function FetchStateComparison({
                   {values.some(v => v.value === undefined) && <p>Figures are unavailable for the requested period for at least one state.</p>}
                 </section>
               );
-              const [a, b] = values.map((v) => v.value);
-              return (
-                <section key={m.key + year} className="fetch-measure">
-                  <h4>{m.label}</h4>
-                  <p>{period}</p>
+              const rows = (
                   <dl>
                     {places.map((state, i) => (
                       <div key={state.slug}>
-                        <dt>{state.name}</dt>
+                        <dt>{large ? <Link to={"/" + state.slug} onClick={onNavigate}>{state.name}</Link> : state.name}</dt>
                         <dd>
                           {values[i].value === undefined ? "Unavailable" : format(values[i].value!)}
                           {values[i].margin !== undefined && <small> ±{format(values[i].margin!)}</small>}
@@ -106,10 +121,18 @@ export function FetchStateComparison({
                       </div>
                     ))}
                   </dl>
+              );
+              const [a, b] = values.map((v) => v.value);
+              return (
+                <section key={m.key + year} className="fetch-measure">
+                  <h4>{m.label}</h4>
+                  <p>{period}</p>
+                  {!large && rows}
+
                   {values.every((v) => v.value === undefined) ? (
                     <p>
                       No figure for the requested year.{" "}
-                      {m.key === "population"
+                      {crime ? "The statewide crime release covers 2025." : gdp ? `The GDP series covers ${snapshot.data!.years[0]} through ${latest}.` : m.key === "population"
                         ? "Choose a year from 2020 through 2025."
                         : m.key === "counties"
                           ? "Directory counts cover the current edition."
@@ -131,7 +154,7 @@ export function FetchStateComparison({
                           return (
                             <p>
                               {high === low
-                                ? "All selected states have the same published figure."
+                                ? "All selected states have the same figure."
                                 : query.rank === "low"
                                   ? `Lowest: ${at(low)} (${format(low)}). Highest: ${at(high)} (${format(high)}).`
                                   : `Highest: ${at(high)} (${format(high)}). Lowest: ${at(low)} (${format(low)}).`}
@@ -142,11 +165,12 @@ export function FetchStateComparison({
                         <p>
                           {a === b
                             ? "The published figures are equal."
-                            : `${places[(query.rank === "low" ? a < b : a > b) ? 0 : 1].name} has the ${query.rank === "low" ? "lower" : "higher"} figure. The published ${m.key === "counties" ? "counts" : "estimates"} differ by ${format(Math.abs(a - b))}${m.key === "age" ? " years" : ""}.`}
+                            : `${places[(query.rank === "low" ? a < b : a > b) ? 0 : 1].name} has the ${query.rank === "low" ? "lower" : "higher"} figure. The ${m.key === "counties" ? "published counts" : m.key === "gdpPerCapita" ? "unrounded figures" : gdp || crime ? "published figures" : "published estimates"} differ by ${format(Math.abs(a - b))}${m.key === "age" ? " years" : ""}.`}
                         </p>
                       )}
                     </>
                   )}
+                  {large && <details><summary>Figures for all {places.length} {places.some(s => s.abbr === "DC") ? "editions" : "states"}</summary>{rows}</details>}
                   {source}
                   {"table" in m && <small>± shows the survey’s margin of error.</small>}
                 </section>
@@ -175,8 +199,9 @@ export function FetchStateComparison({
             })}
           </section>
         )}
-      {!single && <details className="fetch-comparison-editor">
+      {!single && <details className="fetch-comparison-editor" onToggle={event => setEditorOpen(event.currentTarget.open)}>
         <summary>Edit state comparison</summary>
+      {(!large || editorOpen) && <>
       <div className="fetch-state-pickers" aria-live="off">
         {Array.from({ length: slots }, (_, i) => (
           <div key={i}>
@@ -258,8 +283,9 @@ export function FetchStateComparison({
           </select>
         </label>
       )}
+      </>}
       </details>}
-      {places.map((s) => (
+      {!large && places.map((s) => (
         <Link key={s.slug} to={"/" + s.slug} onClick={onNavigate}>
           Open the {s.name} edition
         </Link>
