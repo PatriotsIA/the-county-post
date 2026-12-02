@@ -197,7 +197,7 @@ const overviewTopics = new Set(("stat stats statistics statistical data fact fac
   "profile information demographics population populations people residents latest current").split(" "));
 const overviewPhrasing = new Set(("a an the its it this that and as at to of on in across from for about " +
   "what whats s is was are there how many much live living area region regional key quick basic general " +
-  "some total overall whole entire important interesting main available please tell give show can could you me i id like want see know get have with").split(" "));
+  "some total overall whole entire important interesting main available just only year instead please tell give show can could you me i id like want see know get have with").split(" "));
 
 export function regionOverviewRequest(text: string, followup = false) {
   const words = normalize(text.replace(/[’']/g, "")).split(" ").filter(Boolean);
