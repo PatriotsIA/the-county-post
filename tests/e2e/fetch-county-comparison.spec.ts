@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { counties } from "../../src/data/counties";
 
@@ -746,4 +747,63 @@ test("same-name county choices accept a state reply from a saved conversation", 
   const years = page.getByRole("region", {name:"Selected reporting years for GDP"});
   await expect(years).toBeFocused();
   await expect(years.getByRole("listitem")).toHaveText(["2020 · $200","2024 · $210"]);
+});
+
+test("reopened rankings follow the saved order and keep a saved tie when newer data differs", async ({page}) => {
+  const records: Record<string, [string, number, number]> = {
+    potter:["48375",1000,1100], randall:["48381",2000,3000], lubbock:["48303",100,150],
+  };
+  await trendEconomy(page, records);
+  const d = await start(page);
+  await ask(page, "Compare GDP in Potter, Randall and Lubbock counties in Texas in 2020 and 2024");
+  await ask(page, "Rank them by growth");
+  await expect(d.locator("a[data-fetch-result]")).toHaveText(["Open Randall County data","Open Lubbock County data","Open Potter County data"]);
+  await d.getByRole("button", {name:"Past chats",exact:true}).click();
+  await d.getByRole("button", {name:"Save a backup"}).waitFor();
+  records.potter[2] = 9000;
+  await start(page, "/ohio");
+  await d.getByRole("button", {name:"Continue last chat"}).click();
+  await ask(page, "Open the winner");
+  const choices = d.getByRole("group", {name:"Choose a comparison result"});
+  await expect(choices.getByRole("button")).toHaveText(["1. Randall County, TX","2. Lubbock County, TX"]);
+  await expect(choices).toContainText("saved comparison");
+  await expect(d.getByText(/Potter County had the largest increase/)).toHaveCount(0);
+  await ask(page, "second");
+  await expect(page).toHaveURL(/\/texas\/lubbock\/economic-data\?/);
+  await expect(page.getByRole("region", {name:"Selected reporting years for GDP"})).toBeFocused();
+  // The navigation turn itself must carry the original comparison for the next visit.
+  await start(page, "/texas");
+  await d.getByRole("button", {name:"Continue last chat"}).click();
+  await expect(d.locator(".fetch-saved-answer").last()).toContainText("Opened Lubbock County, TX");
+  await ask(page, "Open the last result");
+  await expect(page).toHaveURL(/\/texas\/potter\/economic-data\?/);
+  await expect(page.getByRole("region", {name:"Selected reporting years for GDP"})).toContainText("$9M");
+});
+
+test("older comparison backups keep their destinations and explain when the ranking must be refreshed", async ({page}) => {
+  await trendEconomy(page);
+  const d = await start(page);
+  const question = "Compare GDP in Potter, Randall and Lubbock counties in Texas in 2020 and 2024";
+  await ask(page, question);
+  await ask(page, "Rank them by growth");
+  await expect(d.locator("a[data-fetch-result]").first()).toHaveText("Open Randall County data");
+  await d.getByRole("button",{name:"Past chats",exact:true}).click();
+  const download = page.waitForEvent("download");
+  await d.getByRole("button",{name:"Save a backup"}).click();
+  const backup = JSON.parse(await readFile((await (await download).path())!, "utf8"));
+  const chat = backup.chats[0];
+  for (const turn of chat.turns) for (const link of turn.links) delete link.result;
+  await d.getByRole("button",{name:"Delete chat · " + question}).click();
+  await d.getByRole("button",{name:"Confirm deletion"}).click();
+  await d.getByLabel("Fetch backup file").setInputFiles({name:"older.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(backup))});
+  await d.getByRole("button",{name:question,exact:true}).click();
+  await ask(page, "Open the second result");
+  await expect(page).toHaveURL(/\/texas\/potter\/economic-data\?/);
+  await start(page, "/ohio");
+  await d.getByRole("button",{name:"Continue last chat"}).click();
+  await ask(page, "Open the winner");
+  await expect(d.getByText(/This older chat saved the county links without their rankings/)).toBeVisible();
+  await expect(d.getByText(/Randall County had the largest increase/)).toBeVisible();
+  await d.getByRole("button", {name:"Use updated ranking"}).click();
+  await expect(page).toHaveURL(/\/texas\/randall\/economic-data\?/);
 });

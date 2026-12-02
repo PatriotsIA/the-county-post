@@ -194,7 +194,7 @@ const fetch: Lesson[] = [
     title: "Reopen a chat or get an update",
     instructions: [
       "Choose Past chats and open a conversation by its title, or choose Continue last chat on the welcome screen. The saved answer keeps the sources and figures you saw.",
-      "Ask a follow-up to keep going. Choose Check for updates to add a fresh answer. Start over begins another conversation.",
+      "In a saved county comparison, try “Open the second result” or “Open the winner.” Choose Check for updates to add a fresh answer. Start over begins another conversation.",
     ],
   },
   {

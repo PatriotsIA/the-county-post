@@ -1,8 +1,17 @@
 import { getExactSearchState } from "../data/place-search";
 import type { ComparisonPlace } from "./fetch-county-comparison";
 import { namesCounty } from "./fetch-guide";
+import type { ChatLink } from "./fetch-chat-context";
 
-export type ResultChoices = { reason: "tie" | "name"; places: ComparisonPlace[] };
+export const rankQuestions = {
+  low: "Open the lowest result",
+  high: "Open the highest result",
+  winner: "Open the winner",
+  fastest: "Open the fastest-growing county",
+};
+export type ResultRank = keyof typeof rankQuestions;
+
+export type ResultChoices = { reason: "tie" | "name"; places: ComparisonPlace[]; savedLinks?: ChatLink[] };
 
 export function matchesResultName(place: ComparisonPlace, name: string) {
   return "fips" in place ? namesCounty(name, place) : getExactSearchState(name) === place;
@@ -83,7 +92,7 @@ export function requestedSort(question: string, trend = false) {
 
 const ordinals = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
 
-export function requestedResult(question: string): number | "low" | "high" | "winner" | "fastest" | {name: string} | undefined {
+export function requestedResult(question: string): number | ResultRank | {name: string} | undefined {
   const destination = /^(?:please )?(?:take me to|open|go to|bring me to) (?:the )?(.+?)[.!?]*$/i.exec(question.trim())?.[1].toLowerCase();
   if (!destination) return;
   if (destination === "winner" || destination === "winning county" || destination === "leading result") return "winner";

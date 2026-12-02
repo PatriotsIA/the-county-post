@@ -41,19 +41,19 @@ import { FetchAnswer, ResultLinks, type AnswerRequest } from "./FetchAnswer";
 import { tourLessons, tourTitles, type TourGuide } from "../data/fetch-lessons";
 import { atlasTopic, publishedMeasureQuestion } from "../lib/fetch-atlas-topics";
 import { comparisonQuestion, explicitStateList, type Comparison } from "../lib/fetch-state-comparison";
-import { addCountiesToStateComparison, countyComparisonQuestion, comparisonPath, placeLabel, type CountyComparison } from "../lib/fetch-county-comparison";
+import { addCountiesToStateComparison, countyComparisonQuestion, linkedComparisonResults, placeLabel, type CountyComparison } from "../lib/fetch-county-comparison";
 import { FetchCountyComparison } from "./FetchCountyComparison";
 import { FetchStateComparison } from "./FetchStateComparison";
 import { FetchDirectory } from "./FetchDirectory";
 import collie from "../assets/fetch-collie.webp";
 import running from "../../CPCollieRunning.gif";
 
-import { requestedSort, requestedResult, resultChoiceReply, matchesResultName, type ResultChoices, acceptsComparisonOffer, placeCorrection, removalName } from "../lib/fetch-comparison-followup";
+import { requestedSort, requestedResult, resultChoiceReply, matchesResultName, rankQuestions, type ResultRank, type ResultChoices, acceptsComparisonOffer, placeCorrection, removalName } from "../lib/fetch-comparison-followup";
 import { guideTo, pendingArrival } from "../lib/fetch-navigation";
 
 import { FetchChatHistory, FetchSavedTurn, FetchTranscript } from "./FetchChatHistory";
-import { captureAnswer, chatId, DeletedChatError, getChat, recentChats, saveTurn, type ChatSummary, type SavedChat, type ChatTurn } from "../lib/fetch-chats";
-import { packContext, unpackContext, type HistoryFilters } from "../lib/fetch-chat-context";
+import { captureAnswer, readChatLink, chatId, DeletedChatError, getChat, recentChats, saveTurn, type ChatSummary, type SavedChat, type ChatTurn } from "../lib/fetch-chats";
+import { packContext, resultFlags, unpackContext, type HistoryFilters } from "../lib/fetch-chat-context";
 
 type NavLink = { targetId?: string; label: string; to: string; external?: boolean };
 export type FetchGuideProps = {
@@ -92,7 +92,7 @@ export type FetchView =
   | { mode: "cityCrime"; choices: CityArea[][]; question: string }
   | { mode: "browse" }
   | { mode: "compare"; query: Comparison; topic?: FigureTopic }
-  | { mode: "compareCounties"; query: CountyComparison; topic?: FigureTopic; annualRent?: boolean; choices?: ResultChoices }
+  | { mode: "compareCounties"; query: CountyComparison; topic?: FigureTopic; annualRent?: boolean; choices?: ResultChoices; retryRanking?: ResultRank }
   | TourView
   | { mode: "answer"; lookup: AnswerRequest; recordDetails?: boolean }
   | {
@@ -243,7 +243,8 @@ export default function FetchGuide({
         ...turn.current,
         edition,
         text,
-        links: [...sources, { label: "Open destination", href: path }],
+        links: view.mode === "compareCounties" && sources.some(link => link.href === path)
+          ? sources : [...sources, { label: "Open destination", href: path }],
         context: packContext({
           view,
           stories:
@@ -337,7 +338,8 @@ export default function FetchGuide({
     }
     capture();
     const observer = new MutationObserver(capture);
-    observer.observe(el, { childList: true, characterData: true, subtree: true });
+    observer.observe(el, { childList: true, characterData: true, subtree: true,
+      attributeFilter: ["href", "data-fetch-target", ...resultFlags.map(flag => "data-fetch-" + flag)] });
     return () => observer.disconnect();
   }, [open, historyPage, privateChat, view, lastQuestion, edition, persist]);
   function changePrivacy(value: boolean) {
@@ -580,9 +582,9 @@ export default function FetchGuide({
     onClose();
   }
 
-  function go(link: NavLink) {
+  function go(link: NavLink, retainedView?: View, sources?: ChatTurn["links"]) {
     finish("navigation");
-    saveDestination(link.to, {mode:"message",text:"Opened " + link.label}, "Opened " + link.label);
+    saveDestination(link.to, retainedView ?? {mode:"message",text:"Opened " + link.label}, "Opened " + link.label, sources);
     guideTo(link.to, link.targetId);
     close();
     navigate(link.to);
@@ -887,47 +889,47 @@ export default function FetchGuide({
         const query = view.query;
         let guidance: string | undefined;
         let choices: ResultChoices | undefined;
+        let retryRanking: ResultRank | undefined;
         if (!query.measure || query.criteria || (query.trend && annualRent)) guidance = annualRent
           ? "Choose median monthly gross rent for two counties to calculate a yearly difference."
           : "Choose one measure and one period to order the places.";
         else if (target !== undefined) {
-          if (historyPage === "transcript" && view.choices && Array.isArray(target) && target.length === 1) {
-            const place = target[0];
-            const path = comparisonPath(place, query.measure);
-            const saved = transcript?.turns.at(-1)?.links.find(link =>
-              link.href.split(/[?#]/, 1)[0] === path && (!("fips" in place) || link.targetId));
-            if (saved) {
-              updateView({ ...view, choices: undefined, query: { ...query, guidance: undefined } });
-              go({ to: saved.href, targetId: saved.targetId, label: saved.label });
-              return;
-            }
-          }
-          const links = Array.from(liveContent.current?.querySelectorAll<HTMLAnchorElement>("a[data-fetch-result]") || []);
-          const labels = new Set(Array.isArray(target) ? target.map(placeLabel) : []);
-          const matches = Array.isArray(target) ? links.filter(a => labels.has(a.dataset.fetchResult || ""))
-            : typeof target === "string"
-            ? links.filter(a => a.hasAttribute("data-fetch-" + target))
-            : [links.at(target)].filter((a): a is HTMLAnchorElement => !!a);
-          if (matches.length === 1 && matches[0].dataset.fetchAvailable) {
-            if (view.choices) updateView({ ...view, choices: undefined, query: { ...query, guidance: undefined } });
-            finish("navigation");
-            matches[0].click();
+          const saved = view.choices?.savedLinks ??
+            (historyPage === "transcript" ? transcript?.turns.at(-1)?.links : undefined);
+          const links = saved ?? Array.from(liveContent.current?.querySelectorAll<HTMLAnchorElement>("a[data-fetch-result]") || [])
+            .flatMap(anchor => readChatLink(anchor) || []);
+          const results = linkedComparisonResults(places, query.measure, links);
+          const matches = Array.isArray(target) ? results.filter(r => target.includes(r.place))
+            : typeof target === "string" ? results.filter(r => r.link.result?.includes(target))
+            : [results.at(target)].filter(result => result !== undefined);
+          const match = matches.length === 1 ? matches[0] : undefined;
+          if (match && (match.link.result?.includes("available") ??
+              (!!match.link.targetId || !("fips" in match.place)))) {
+            const retained: View = { ...view, choices: undefined, retryRanking: undefined, query: { ...query, guidance: undefined } };
+            updateView(retained);
+            go({ to: match.link.href, targetId: match.link.targetId, label: placeLabel(match.place) },
+              retained, results.map(r => r.link));
             return;
           }
           if (matches.length > 1) {
-            const byLabel = new Map(places.map(place => [placeLabel(place), place]));
             choices = {
               reason: Array.isArray(target) ? "name" : "tie",
-              places: matches.flatMap(link => byLabel.get(link.dataset.fetchResult || "") || []),
+              places: matches.map(r => r.place),
+              savedLinks: saved && results.map(r => r.link),
             };
           } else if (offered !== undefined) {
-            choices = view.choices;
-            guidance = matches[0]?.dataset.fetchLoading ? "Fetch is still checking that figure. Choose it again in a moment." : "That figure is unavailable.";
+            choices = saved && view.choices ? { ...view.choices, savedLinks: undefined } : view.choices;
+            guidance = saved ? "That figure was unavailable in the saved answer. Fetch is checking the county records again."
+              : match?.link.result?.includes("loading") ? "Fetch is still checking that figure. Choose it again in a moment." : "That figure is unavailable.";
+          } else if (saved && typeof target === "string" && results.some(r => !r.link.result || r.link.result.includes("loading"))) {
+            retryRanking = target;
+            guidance = results.some(r => !r.link.result) ? "This older chat saved the county links without their rankings. The comparison below checks the latest available records for the places and years you requested."
+              : "The ranking was still loading when this chat was saved. Fetch is checking the figures again.";
           } else guidance = target === "winner" || target === "fastest"
             ? "There’s no single ranked result for that request. Check the comparison below or open a county’s data link."
             : "I need a displayed, comparable result for that choice. Check the figures and their periods below.";
         }
-        setView({ mode: "compareCounties", choices, annualRent, query: { ...query, sort: sort || query.sort, rank: sort || query.rank, guidance } });
+        setView({ mode: "compareCounties", choices, annualRent, retryRanking, query: { ...query, sort: sort || query.sort, rank: sort || query.rank, guidance } });
         return;
       }
     }
@@ -1846,6 +1848,7 @@ export default function FetchGuide({
               <FetchCountyComparison
                 topic={view.topic}
                 choices={view.choices}
+                retryRanking={view.retryRanking ? () => ask(rankQuestions[view.retryRanking!]) : undefined}
                 chooseResult={place => ask("Open " + placeLabel(place))}
                 annualRent={view.annualRent}
                 showAnnualRent={() => ask("What is the yearly rent difference?")}
