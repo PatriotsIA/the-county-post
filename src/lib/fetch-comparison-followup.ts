@@ -78,10 +78,9 @@ export function placeCorrection(text: string) {
 }
 
 export function requestedSort(question: string, trend = false) {
-  const text = question.trim().toLowerCase().replace(/[.?!]+$/, "");
+  const text = question.trim().toLowerCase().replace(/[.?!]+$/, "").replace(/,? please$/, "");
   const match = /^(?:please )?(?:sort|rank|order|list|put|show) (?:them |these |the (?:counties|places|results) )?(?:in order |by (?:rent|price|value) )?(?:from )?(.+)$/.exec(text);
-  if (!match) return;
-  let order = match[1];
+  let order = match?.[1] || text;
   if (trend) {
     if (/^by (?:growth|change)$/.test(order)) return "high";
     order = order.replace(/^by (?:growth|change)[, ]+/, "").replace(/^(highest|lowest) change first$/, "$1 first");
