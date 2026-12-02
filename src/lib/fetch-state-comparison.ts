@@ -5,6 +5,7 @@ import { states, type StateSite } from "../data/states";
 import { explicitCounty, requestedPlace } from "./fetch-guide";
 
 const incomePerPerson = /per (capita|person) income|income per (capita|person)/i;
+export const countyCountQuestion = /\b(?:how many|more|number of|count of|fewer) counties\b|\bcounty counts?\b/i;
 export const stateMeasures = [
   {
     key: "population",
@@ -15,7 +16,7 @@ export const stateMeasures = [
   {
     key: "counties",
     label: "Counties in the directory",
-    pattern: /(?:how many|more|number of|count of|fewer) counties|county counts?/i,
+    pattern: countyCountQuestion,
   },
   {
     key: "rent",

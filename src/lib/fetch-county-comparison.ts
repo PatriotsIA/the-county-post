@@ -1,7 +1,7 @@
 import { asksForGDPPerPerson, meanCommute, rentBurden, surveyMeasures, relatedSurveyMeasure, perPersonGDP, perPersonGDPMessage } from "./fetch-survey-measures";
 import { acceptsComparisonOffer, asksForLowerFigure, comparisonRank, trendReply, placeCorrection, removalName } from "./fetch-comparison-followup";
 import { stateData, populationSource } from "./fetch-state-data";
-import { stateMeasures, type Comparison } from "./fetch-state-comparison";
+import { countyCountQuestion, stateMeasures, type Comparison } from "./fetch-state-comparison";
 import { countyCrimeMeasures, countyCrimeMeasure } from "./county-crime-measures";
 import type { ChatLink } from "./fetch-chat-context";
 import type { AnswerRequest } from "./fetch-content";
@@ -144,6 +144,12 @@ const stateSuffix = new RegExp(
   "i",
 );
 
+const jurisdictionPlurals: Record<string, string> = {
+  counties: "county", parishes: "parish", boroughs: "borough",
+  municipalities: "municipality", "census areas": "census area",
+};
+const pluralJurisdiction = /\b(counties|parishes|boroughs|municipalities|census areas)\b/gi;
+
 function countyReference(part: string, side: "left" | "right" | "either", home?: CountySite) {
   const current = /\b(?:my|our|this) county\b/i.exec(part);
   if (home && current) return { matches: [home], state: home.state, start: current.index };
@@ -155,14 +161,15 @@ function countyReference(part: string, side: "left" | "right" | "either", home?:
       const last = words[start + size - 1];
       const end = last.index + last[0].length;
       const phrase = part.slice(words[start].index, end);
-      const matches = aliases.get(normalize(phrase.replace(/counties$/i, "County")));
+      const name = normalize(phrase).replace(pluralJurisdiction, noun => jurisdictionPlurals[noun]);
+      const matches = aliases.get(name);
       if (!matches) continue;
       const rest = part.slice(end);
       // A lowercase preposition after a name is not Indiana or Oregon.
       const suffix = rest.match(stateSuffix);
       const state =
         suffix && !/^\s+(in|or|me|hi|ok|id)$/.test(suffix[0]) ? getExactSearchState(suffix[1]) : undefined;
-      const explicit = /\b(?:county|counties|parish|city|borough|municipality|census area)\b/i.test(phrase);
+      const explicit = /\b(?:county|parish|city|borough|municipality|census area)\b/.test(name);
       const adjacent =
         (side !== "left" && start === 0) ||
         (side !== "right" && !rest.slice(state ? suffix![0].length : 0).trim());
@@ -279,7 +286,7 @@ function comparisonListContext(text: string) {
 
 function listSlots(question: string, home?: CountySite, region?: StateSite): CountySlot[] {
   const { text, listRegion } = comparisonListContext(question);
-  const pluralStates = new Set([...text.matchAll(/\b(?:counties|parishes|boroughs)\b/gi)].flatMap(m => {
+  const pluralStates = new Set([...text.matchAll(pluralJurisdiction)].flatMap(m => {
     const suffix = text.slice(m.index + m[0].length).match(stateSuffix);
     return suffix ? [getExactSearchState(suffix[1])] : [];
   }));
@@ -294,11 +301,20 @@ function listSlots(question: string, home?: CountySite, region?: StateSite): Cou
     if (split[0] === ",") {
       const suffix = text.slice(split.index).match(stateSuffix);
       const county = suffix && countyReference(part, "left", home);
+      // “La Paz” and “De Baca” start with postal abbreviations. Read the
+      // complete name before attaching LA or DE to the preceding county.
+      const nextWords = suffix ? normalize(text.slice(split.index + 1)).split(" ", 7) : [];
+      const startsCounty = suffix && nextWords.some((_, index) => {
+        const name = nextWords.slice(0, index + 1).join(" ");
+        return name.length > suffix[1].length &&
+          aliases.get(name)?.some(c => !groupQualifier || c.state === groupQualifier);
+      });
       // Keep the comma in "Washington County, OR", but split "Potter County, Texas County".
       if (
         suffix &&
         (county || /\b(?:county|counties|parish|borough)$/i.test(part)) &&
         !county?.state &&
+        !startsCounty &&
         !(groupQualifier && !countyWord.test(part) &&
           aliases.get(normalize(suffix[1]))?.some(c => c.state === groupQualifier)) &&
         !countyGroup.test(part) &&
@@ -361,13 +377,15 @@ function listSlots(question: string, home?: CountySite, region?: StateSite): Cou
   const qualifiers = new Set(parsed.flatMap((p) => p.ref?.state || []));
   const shared = qualifiers.size === 1 ? [...qualifiers][0] : undefined;
   // A trailing “counties in Texas” qualifies the preceding names in that group.
-  const groupRegions: (StateSite | undefined)[] = [];
-  let group: StateSite | undefined;
+  const groups: ({ state: StateSite; noun: string } | undefined)[] = [];
+  let group: (typeof groups)[number];
   for (let i = parsed.length - 1; i >= 0; i--) {
     const p = parsed[i];
-    if (p.ref?.state || (p.statewide && !p.ref))
-      group = /\b(?:counties|parishes|boroughs)\b/i.test(parts[i]) ? p.ref?.state : undefined;
-    groupRegions[i] = group;
+    if (p.ref?.state || (p.statewide && !p.ref)) {
+      const noun = [...parts[i].matchAll(pluralJurisdiction)].at(-1)?.[0].toLowerCase();
+      group = noun && p.ref?.state ? { state: p.ref.state, noun: jurisdictionPlurals[noun] } : undefined;
+    }
+    groups[i] = group;
   }
   let expandingStates = false;
   return parsed.flatMap((p, i): CountySlot[] => {
@@ -376,13 +394,21 @@ function listSlots(question: string, home?: CountySite, region?: StateSite): Cou
     if (groupState)
       return getCountiesForState(groupState.slug).map((county) => ({ county, state: groupState }));
     // Washington can be a state or a county in a list such as “Washington and Orange counties in Florida”.
-    const countyRegion = groupRegions[i] || listRegion;
+    const countyRegion = groups[i]?.state || listRegion;
     if (p.statewide && !p.ref?.matches.some(c => c.state === countyRegion))
       return [{ state: p.statewide, statewide: p.statewide }];
     if (p.unnamed) return [{ state: countyRegion || shared || region }];
     if (!p.ref) return p.name ? [{ name: p.name, state: p.state || countyRegion || region }] : [];
     const hint = [shared, region].find((s) => s && p.ref!.matches.some((c) => c.state === s));
-    return [{ ...resolveSlot(p.ref, countyRegion || hint), name: p.name }];
+    const slot = resolveSlot(p.ref, countyRegion || hint);
+    // In “Baltimore and Calvert counties in Maryland”, the shared noun
+    // distinguishes Baltimore County from the independent city of Baltimore.
+    const noun = groups[i]?.noun;
+    if (noun && slot.candidates?.length) {
+      const matches = slot.candidates.filter(c => normalize(c.displayName).endsWith(" " + noun));
+      if (matches.length === 1) return [{ county: matches[0], state: matches[0].state, name: p.name }];
+    }
+    return [{ ...slot, name: p.name }];
   });
 }
 
@@ -561,14 +587,14 @@ export function countyComparisonQuestion(
       !/\baccording to\b/i.test(text) &&
       (hasCounty ||
         ((potentialList.length >= 3 || shorthand) && potentialList.every((s) => s.county || s.candidates?.length))) &&
-      !/(?:how many|number of|more|fewer) counties|county counts?/i.test(text)) ||
+      !countyCountQuestion.test(text)) ||
     (hasCounty &&
       (asksComparison.test(text) ||
         (trend && /\b(?:and|or|than)\b/i.test(text)) ||
         (asksRelative.test(text) &&
           (/\bthan\b/i.test(text) ||
             (/^(?:which|where|who|does|is|between)\b/i.test(text) && /\b(?:or|and)\b|,/i.test(text))))) &&
-      !/county counts?|(?:how many|number of|more|fewer) counties/i.test(text)));
+      !countyCountQuestion.test(text)));
   if (!isNew && !added && !rank && !followTrend) {
     if (!prior) return;
     const reply = text.trim().replace(/[?!.]+$/, "");

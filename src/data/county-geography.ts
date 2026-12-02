@@ -54,7 +54,7 @@ export function countyJurisdictionNames(county: { fips: string; name: string; di
   const { name, fips, displayName } = county;
   const names = [displayName];
   if (alaskaNames[fips] || fips === "11001" || fips === "32510") names.push(name + " County");
-  if (displayName.endsWith(" City and Borough")) names.push("City and Borough of " + name);
+  if (displayName.endsWith(" City and Borough")) names.push("City and Borough of " + name, name + " Borough");
   if (displayName.endsWith(" Municipality")) names.push("Municipality of " + name);
   if (displayName.endsWith(" City") && fips !== "32510") names.push("City of " + name);
   return names;
