@@ -86,6 +86,8 @@ function groupSummary(rows: CountyFigure[], places: ComparisonPlace[], rank?: Co
   return overlaps ? summary + " The leading estimate’s margin of error overlaps another place’s estimate." : summary;
 }
 
+const currentDollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+
 function combinedCountyGDP(places: ComparisonPlace[], rows: (CountyFigure | undefined)[], measure: Measure, complete: boolean) {
   if (!complete) return { text: "Confirm each county before calculating the combined GDP." };
   if (measure.key === "real-gdp") return { text: "A combined real GDP figure needs a regional estimate. Chained-dollar county figures cannot be added reliably." };
@@ -104,7 +106,7 @@ function combinedCountyGDP(places: ComparisonPlace[], rows: (CountyFigure | unde
   }
   const value = rows.reduce((sum, row) => sum + row!.value!, 0);
   return { value, text: "Combined GDP for " + places.length + (places.length === 1 ? " county" : " counties") +
-    " in " + rows[0]!.period + " was " + value.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }) +
+    " in " + rows[0]!.period + " was " + currentDollars.format(value) +
     " in current dollars. Fetch added the published county figures below." };
 }
 
@@ -235,7 +237,16 @@ function CountyFigures({
       {(!trend.from || !trend.to) && <p>{ready ? trend.summary : "Checking the published periods…"}</p>}
     </>
   );
-  if (showSources) return <FetchCountySources measure={measure.label} places={places} rows={rows} year={year} />;
+  if (showSources || (topic === "calculation" && total?.value !== undefined)) {
+    const sourceRows = query.totalGDP && measure.key === "gdp" ? rows.map(row =>
+      row?.countyGDP && row.value !== undefined ? { ...row, text: currentDollars.format(row.value) } : row) : rows;
+    return (
+      <>
+        {topic === "calculation" && total && <p>{total.text}</p>}
+        <FetchCountySources measure={measure.label} places={places} rows={sourceRows} year={year} />
+      </>
+    );
+  }
   return (
     <section className="fetch-measure">
       <h4>
@@ -296,7 +307,7 @@ function CountyFigures({
               {line || (row ? (
                 <>
                   {trend && !trend.to && row.value !== undefined && "Latest published figure · "}
-                  <strong>{row.text}</strong>
+                  <strong>{total && row.countyGDP && row.value !== undefined ? currentDollars.format(row.value) : row.text}</strong>
                   {row.period && " · " + row.period}
                 </>
               ) : (
@@ -557,7 +568,7 @@ export function FetchCountyComparison({
                 </select>
               </label>
               {editing === s && <button onClick={() => setEditing(undefined)}>Done editing</button>}
-              {query.slots.length > 2 && (
+              {query.slots.length > (query.totalGDP ? 1 : 2) && (
                 <button
                   aria-label={"Remove place " + (i + 1)}
                   onClick={() => {

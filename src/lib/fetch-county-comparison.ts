@@ -541,7 +541,9 @@ export function countyComparisonQuestion(
           : "Choose a selected place to remove, or type its full name and state after “remove”.",
       };
     const slots = prior.slots.filter((s) => s !== matches[0]);
-    if (slots.length < 2) slots.push({ state: region });
+    if (!slots.length && prior.totalGDP)
+      return { ...prior, guidance: "The GDP total needs at least one county. Add another county before removing the last one." };
+    if (slots.length < 2 && !prior.totalGDP) slots.push({ state: region });
     return { ...prior, slots, guidance: undefined };
   }
   const rank = prior && comparisonRank(text, countyMeasures);
