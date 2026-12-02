@@ -1,3 +1,4 @@
+import { fetchRegions } from "./fetch-regions";
 import { figureTopics } from "./fetch-figure-help";
 // Backups carry stable edition IDs and measure keys. Rehydrate them against the current
 // directory so a follow-up uses the same objects and comparison rules as a fresh question.
@@ -81,6 +82,7 @@ const ids = new Map<object, string>([
   ...states.map((s) => [s, s.slug] as const),
   ...countyMeasures.map((m) => [m, m.key] as const),
 ]);
+const regionId = (v: unknown) => fetchRegions.has(string(v)) ? string(v) : invalid();
 const county = (v: unknown) => byFips.get(string(v)) ?? invalid();
 const state = (v: unknown) => byState.get(string(v)) ?? invalid();
 const measure = (v: unknown) => byMeasure.get(string(v)) ?? invalid();
@@ -155,6 +157,10 @@ function row(v: unknown) {
 function viewFrom(v: unknown): FetchView {
   const r = record(v);
   switch (r.mode) {
+    case "regionOverlap":
+      return {mode: r.mode, ...fields({left: regionId, right: regionId, subject: string})(r)};
+    case "region":
+      return { mode: r.mode, ...fields({ids: nonempty(regionId), subject: string, state: optional(string), notice: optional(string)})(r) };
     case "welcome":
     case "browse":
       return { mode: r.mode };
@@ -186,6 +192,7 @@ function viewFrom(v: unknown): FetchView {
       return {
         mode: r.mode,
         query: countyQuery(r.query),
+        regionalSource: optional(regionId)(r.regionalSource),
         topic: optional(oneOf(figureTopics))(r.topic),
         annualRent: optional(bool)(r.annualRent),
         retryRanking: optional(oneOf(["low", "high", "winner", "fastest"] as const))(r.retryRanking),

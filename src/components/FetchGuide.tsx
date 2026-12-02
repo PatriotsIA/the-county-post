@@ -41,9 +41,11 @@ import { FetchAnswer, ResultLinks, type AnswerRequest } from "./FetchAnswer";
 import { tourLessons, tourTitles, type TourGuide } from "../data/fetch-lessons";
 import { atlasTopic, publishedMeasureQuestion } from "../lib/fetch-atlas-topics";
 import { comparisonQuestion, explicitStateList, type Comparison } from "../lib/fetch-state-comparison";
-import { addCountiesToStateComparison, countyComparisonQuestion, countyJurisdictionWord, linkedComparisonResults, placeLabel, type CountyComparison } from "../lib/fetch-county-comparison";
+import { addCountiesToStateComparison, countyComparisonQuestion, countyJurisdictionWord, countyMeasures, linkedComparisonResults, placeLabel, type CountyComparison } from "../lib/fetch-county-comparison";
 import { FetchCountyComparison } from "./FetchCountyComparison";
 import { FetchStateComparison } from "./FetchStateComparison";
+import { fetchRegions, findFetchRegions, regionsInState, type FetchRegion } from "../lib/fetch-regions";
+import { FetchRegionDirectory, FetchRegionOverlap } from "./FetchRegionDirectory";
 import { FetchDirectory } from "./FetchDirectory";
 import collie from "../assets/fetch-collie.webp";
 import running from "../../CPCollieRunning.gif";
@@ -90,9 +92,11 @@ export type FetchView =
   | { mode: "area"; area: CityArea; task: DeskTask; rows: DeskResult[]; storyChoices?: { action: StoryAction; entries: StoryEntry[] } }
   | { mode: "cityLocations"; choices: CityArea[][]; query: CountyComparison }
   | { mode: "cityCrime"; choices: CityArea[][]; question: string }
+  | { mode: "regionOverlap"; left: string; right: string; subject: string }
+  | { mode: "region"; ids: string[]; subject: string; state?: string; notice?: string }
   | { mode: "browse" }
   | { mode: "compare"; query: Comparison; topic?: FigureTopic }
-  | { mode: "compareCounties"; query: CountyComparison; topic?: FigureTopic; annualRent?: boolean; choices?: ResultChoices; retryRanking?: ResultRank }
+  | { mode: "compareCounties"; query: CountyComparison; regionalSource?: string; topic?: FigureTopic; annualRent?: boolean; choices?: ResultChoices; retryRanking?: ResultRank }
   | TourView
   | { mode: "answer"; lookup: AnswerRequest; recordDetails?: boolean }
   | {
@@ -825,6 +829,137 @@ export default function FetchGuide({
     });
   }
 
+  function openRegionalCounty(c: CountySite, subject: string) {
+    const intent = localIntent(subject);
+    if (intent && intent !== "tour" && intent !== "edition") selectDesk(intent, c, false, subject, c.state);
+    else go({ label: placeLabel(c), to: "/" + c.state.slug + "/" + c.slug });
+  }
+
+  function showRegion(region: FetchRegion, subject: string, abbr?: string, compare = false) {
+    const members = region.counties.filter(c => !abbr || c.state.abbr === abbr);
+    const membership = /^is (.+?) (?:part of|within|in)(?: the)?$/.exec(subject);
+    let notice: string | undefined;
+    if (membership) {
+      const matches = countyMatches(membership[1]).filter(c => namesCounty(membership[1], c));
+      const regionStates = new Set(region.counties.map(c => c.state));
+      const scoped = matches.filter(c => regionStates.has(c.state));
+      const c = matches.length === 1 ? matches[0] : scoped.length === 1 ? scoped[0] : undefined;
+      notice = c?.state.abbr === "CT" && region.missing?.length ? "This definition uses planning regions. I can’t verify membership using a historical Connecticut county."
+        : c ? placeLabel(c) + (region.counties.includes(c) ? " is included in " : " falls outside ") + region.name + " under this definition."
+        : "Please include the county name and state to check membership.";
+    } else {
+      const named = formalCountyReference(subject);
+      if (named && !/\b(?:compare|versus|between|and|against)\b/i.test(subject)) {
+        const matches = countyMatches(named.place).filter(c => namesCounty(named.place, c));
+        const included = matches.filter(c => members.includes(c));
+        if (included.length === 1) {
+          openRegionalCounty(included[0], subject);
+          return;
+        }
+        if (matches.length && !included.length) {
+          setView({mode: "region", ids: [region.id], state: abbr, subject,
+            notice: "That county is outside the selected regional boundary. Choose a county in the list."});
+          return;
+        }
+      }
+      const hasMeasure = countyMeasures.some(m => m.pattern.test(subject));
+      const rankCounties = /\b(?:compar\w*|rank\w*|highest|lowest|most|least|cheapest|fastest|by county|each county)\b/i.test(subject);
+      if ((compare || (hasMeasure && rankCounties)) && members.length >= 2 && (compare || members.length <= 60) && !region.missing?.length) {
+        const query = countyComparisonQuestion("Compare " + placeLabel(members[0]) + " versus " + placeLabel(members[1]) + " by " + subject);
+        if (query) {
+          query.slots = members.map(county => ({county, state: county.state}));
+          setView({mode: "compareCounties", query, regionalSource: region.id});
+          return;
+        }
+      }
+      if (hasMeasure && !region.missing?.length)
+        notice = members.length > 60 ? "Choose a state or county to narrow the results, or compare all " + members.length.toLocaleString("en-US") + " editions." : "Fetch can show the published figures county by county.";
+    }
+    setView({mode: "region", ids: [region.id], state: abbr, subject: membership ? "" : subject, notice});
+  }
+
+  function regionalQuestion(text: string) {
+    if (/^(?:(?:show|list|browse)(?: me)?(?: the)? (?:us |u\.s\. |available )?regions|what regions (?:do you (?:know|cover)|are available))[?!.]*$/i.test(text)) {
+      setView({mode: "region", ids: [...fetchRegions.keys()].filter(id => !id.startsWith("cbsa-")), subject: "",
+        notice: "Choose a region, or ask for a metro area by city name"});
+      return true;
+    }
+    const reverse = /^(?:what|which) regions? (?:is|does) (.+?) (?:in|belong to|fall (?:in|under))[?!.]*$/i.exec(text);
+    const stateList = /^(?:what|which|list|show(?: me)?) (?:the )?regions (?:are )?in (.+?)[?!.]*$/i.exec(text);
+    const listState = stateList && getExactSearchState(stateList[1]);
+    if (reverse || listState) {
+      const matches = reverse ? countyMatches(reverse[1]).filter(c => namesCounty(reverse[1], c)) : [];
+      const member = matches.length === 1 ? matches[0] : undefined;
+      if (reverse && !member) {
+        setView({mode: "message", text: "Include the county and its state, for example “Which regions is Potter County, Texas in?”"});
+      } else {
+        const ids = member ? [...fetchRegions.values()].filter(r => r.counties.includes(member)).map(r => r.id) : regionsInState(listState!);
+        setView({mode: "region", ids, subject: "", notice: "Regions containing " + (member ? placeLabel(member) : "all or part of " + listState!.name)});
+      }
+      return true;
+    }
+    const match = findFetchRegions(text);
+    if (match) {
+      // A source or story can mention a region while the reader is searching another edition.
+      if (/\b(?:stories|articles|reports|headlines) (?:about|mentioning|covering)\b/i.test(text) &&
+          !/\b(?:in|from) the (?:region|area)\b/i.test(text)) return false;
+      const place = qualifiedLocality(text);
+      if (place?.text.includes(",") && !/\b(?:metro|metropolitan|micro|micropolitan|region)\b/i.test(place.name)) {
+        const exactCity = findCityReference(place.text, place.state);
+        if (exactCity?.places.some(city => city.name.toLowerCase() === place.name.toLowerCase())) return false;
+      }
+      if (match.pair) {
+        setView({mode: "regionOverlap", left: match.choices[0].id, right: match.choices[1].id, subject: match.subject});
+        return true;
+      }
+      if (match.state && !match.choices.some(r => r.counties.some(c => c.state === match.state) || r.name.includes(", " + match.state!.abbr + " "))) {
+        if (match.choices.length === 1) {
+          const r = match.choices[0];
+          setView({mode: "region", ids: [r.id], subject: "", notice: r.name + " includes no county editions in " + match.state.name + " under this definition."});
+        } else {
+          setView({mode: "region", ids: regionsInState(match.state), subject: "", notice: "Choose a published region in " + match.state.name});
+        }
+      } else if (match.choices.length === 1) showRegion(match.choices[0], match.subject, match.state?.abbr);
+      else setView({mode: "region", ids: match.choices.map(r => r.id), subject: match.subject});
+      return true;
+    }
+    if (view.mode === "region") {
+      const choices = view.ids.map(id => fetchRegions.get(id)!);
+      const replyState = getExactSearchState(text.replace(/^(?:only|just|in) /i, "").replace(/[.!?]+$/, ""));
+      if (replyState) {
+        const scoped = choices.filter(r => r.counties.some(c => c.state === replyState));
+        if (scoped.length === 1) { showRegion(scoped[0], view.subject, choices.length === 1 ? replyState.abbr : undefined); return true; }
+      }
+      if (choices.length === 1) {
+        const region = choices[0];
+        const membership = /^is (.+?) (?:included|in (?:it|this region|that region)|part of (?:it|this region|that region))[?!.]*$/i.exec(text);
+        if (membership) { showRegion(region, "is " + membership[1] + " in", view.state); return true; }
+        const name = text.replace(/^(?:open|take me to|show me) /i, "").replace(/[.!?]+$/, "");
+        const matches = region.counties.filter(c => (!view.state || c.state.abbr === view.state) && namesCounty(name, c));
+        if (matches.length === 1) { openRegionalCounty(matches[0], view.subject); return true; }
+        if (countyMeasures.some(m => m.pattern.test(text)) && !formalCountyReference(text) &&
+            !/\b(?:in|for|versus|vs|between|against)\s+[A-Za-z]/i.test(text)) {
+          showRegion(region, "Compare " + text, view.state);
+          return true;
+        }
+      }
+    }
+    const boundary = /^(?:what|which|list|show(?: me)?) (?:the )?(?:counties|parishes|boroughs) (?:make up|(?:are )?in|belong to|are part of) (?:the )?(.+?)\s*[?!.]*$/i.exec(text);
+    const directionalState = boundary?.[1].replace(/^(?:north|south|east|west)(?:ern|east|west)?\s+/i, "");
+    if (boundary && (/\b(?:region|panhandle|metro area)\b/i.test(boundary[1]) ||
+        (directionalState !== boundary[1] && directionalState && getExactSearchState(directionalState)))) {
+      const suggested = mentionedState(boundary[1]);
+      if (suggested) {
+        setView({mode: "region", ids: regionsInState(suggested), subject: "",
+          notice: "I don’t have a verified boundary for “" + boundary[1] + "”. Choose a published region in " + suggested.name + "."});
+        return true;
+      }
+      setView({mode: "message", text: "I don’t have a verified county list for that regional name. Try a city followed by “metro area,” a Census division such as New England, or name the counties and their state."});
+      return true;
+    }
+    return false;
+  }
+
   function ask(text: string) {
     const original = text.trim();
     if (!original) return;
@@ -843,6 +978,7 @@ export default function FetchGuide({
       startTour(namedTour[1].toLowerCase() === "fetch" ? "fetch" : "site");
       return;
     }
+    if (regionalQuestion(original)) { setQuery(""); return; }
     if (publishedMeasureQuestion(original)) {
       setQuery("");
       selectDesk("data", county || (view.mode === "answer" ? view.lookup.county : undefined), false, original);
@@ -1563,6 +1699,25 @@ export default function FetchGuide({
           >
             {lastQuestion && view.mode !== "tour" && <p className="fetch-question">{lastQuestion}</p>}
 
+            {view.mode === "regionOverlap" && <FetchRegionOverlap key={view.left + "/" + view.right}
+              left={fetchRegions.get(view.left)!} right={fetchRegions.get(view.right)!}
+              explore={r => showRegion(r, view.subject)} openCounty={c => openRegionalCounty(c, "")} />}
+            {view.mode === "region" && (view.ids.length === 1 ? (() => {
+              const region = fetchRegions.get(view.ids[0])!;
+              const n = region.counties.filter(c => !view.state || c.state.abbr === view.state).length;
+              return <FetchRegionDirectory key={region.id + (view.state || "")} region={region} state={view.state}
+                onState={abbr => showRegion(region, view.subject, abbr || undefined)}
+                onCounty={c => openRegionalCounty(c, view.subject)} onCompare={() => showRegion(region, view.subject, view.state, true)}
+                comparing={n >= 2 && !region.missing?.length}
+                countyTask={!!localIntent(view.subject) && localIntent(view.subject) !== "edition" && !countyMeasures.some(m => m.pattern.test(view.subject))} notice={view.notice} />;
+            })() : <section><h3>{view.notice || "Which region do you mean?"}</h3><div className="fetch-actions">{view.ids.map(id => {
+              const r = fetchRegions.get(id)!;
+              return <button key={id} onClick={() => showRegion(r, view.subject)}>{r.name}</button>;
+            })}</div></section>)}
+            {view.mode === "compareCounties" && view.regionalSource && (() => {
+              const r = fetchRegions.get(view.regionalSource)!;
+              return <p>County figures for {r.name}. <a href={r.url} target="_blank" rel="noreferrer">{r.source}</a></p>;
+            })()}
             {view.mode === "cities" && (
               <section>
                 <h3>Which place did you mean?</h3>
