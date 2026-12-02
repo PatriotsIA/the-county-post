@@ -224,6 +224,9 @@ test("regional statistics answer directly and keep the boundary for typed follow
   await expect(answer).toContainText("435,569 residents");
   await ask("GDP?");
   await expect(answer).toContainText("$48,088,370,000");
+  await ask("Just 2020, please");
+  await expect(answer).toContainText("GDP, 2020");
+  await expect(answer).not.toContainText("since July 2019");
   await ask("What about 2005?");
   await expect(answer).toContainText("2020 through 2025");
   await expect(answer).not.toContainText("residents");
