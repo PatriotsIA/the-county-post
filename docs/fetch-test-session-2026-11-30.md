@@ -198,3 +198,23 @@ A controlled tie test gives the second and third comparison results the same GDP
 Hosted preview build 11 (64b569d) passed all ten reader scenarios above and the previous 107 reader turns. At widths of 320, 390 and 800 pixels, both choice buttons fit the viewport and measured 44 pixels high. Tab moved focus from the first to the second choice. Enter opened the selected county and focused the requested GDP observations. The release suite passed all 210 checks across Chromium, Firefox and mobile WebKit with retries disabled. All 177 geography checks passed using controlled responses across 3,143 county editions and 51 state-level editions.
 
 One earlier development run timed out waiting for Fetch to reopen on the national edition after a county desk visit. The complete development rerun passed all 118 checks, and that same visit test passed on all three release browsers. Physical phone and human screen-reader acceptance remain open.
+
+## December 1 navigation from saved comparisons
+
+On build 11, a reader could reopen a three-county Texas GDP comparison from Louisiana and see its saved figures. Asking for the second result, the last result, the winner, the fastest-growing county or Potter County by name left the reader in Louisiana. The commands were searching the live comparison table while the saved transcript was on screen.
+
+The new checks save the 2020–2023 comparison in Ohio, close that tab, resume the chat from Louisiana and follow each command as the first message after reopening. The saved growth order is Randall, Lubbock and Potter. The attempts check the destination county, measure, both reporting years, keyboard focus and the return to the comparison.
+
+| Reader task | Expected result |
+| --- | --- |
+| Open the second or last saved result | Lubbock opens for second and Potter opens for last. |
+| Open the winner or fastest-growing county | Both open Randall in the percentage-growth comparison. |
+| Open Potter by name | Its economic page focuses the selected GDP observations. |
+| Restore a 2020–2024 dollar-growth comparison in a fresh browser profile | The winner opens Potter ($9.1B to $11.4B). The fastest-growing county opens Randall ($4.4B to $6.1B). Both years are checked against separate reads of the county API. |
+| Restore an older backup without ranking information | The last result still opens Randall. Asking for the winner explains the missing historical ranking. Choosing **Use updated ranking** opens Potter using the refreshed figures. |
+
+A controlled test changes Potter’s published GDP after saving a comparison where Randall and Lubbock tied. Reopening the saved winner still offers Randall and Lubbock. Selecting Lubbock and reopening the chat a second time preserves the original list order for the next navigation request.
+
+Team preview build 12 (`693c8fb`) passed the five saved-result commands, four backup scenarios and two housing journeys. “Take me to the cheapest one” opened Potter County’s $1,022 rent figure. “Open Oklahoma” from a mixed state-and-county comparison opened the state edition. Ten previous county-choice scenarios and 107 previous reader turns also passed on the hosted preview.
+
+The development suite passed all 120 checks. The release suite passed all 216 checks across Chromium, Firefox and mobile WebKit. The geography suite passed all 177 checks using controlled responses across 3,143 county and 51 state-level editions. Hands-on testing with a physical phone and a screen-reader user remains open.
