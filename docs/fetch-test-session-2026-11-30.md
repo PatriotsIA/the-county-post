@@ -246,3 +246,23 @@ On the hosted build, 925 metro and micro area questions matched the July 2023 OM
 A live 2023 GDP question returned all 26 Texas Panhandle rows. Each was checked against its county API series. Potter County led at $10.9 billion and Armstrong County had the smallest figure at $79.4 million. Fetch showed all four Rio Grande Valley counties inside South Texas, narrowed Appalachia to Maryland’s three counties and opened the Potter weather desk from a regional question. It offered published Texas alternatives for an unmapped regional name.
 
 The merged preview candidate passed all 228 cross-browser release checks and all 228 nationwide geography checks with retries disabled. One development test for visit history passed on an isolated rerun. A separate initial hosted sweep was stopped after the bounded browser run verified all 925 areas.
+
+## December 2 question and answer review
+
+Two Chromium runs asked 21 questions across 15 fresh conversations on hosted preview build 14 from the Ohio edition. Follow-up turns stayed in their original conversation. These probes checked what the reader saw. They did not independently validate provider values or measure a general success rate.
+
+| Reader task | Observed answer | Pass condition for a retest |
+| --- | --- | --- |
+| Compare 2023 GDP for Potter and Randall counties in the Texas Panhandle | Ranked all 26 counties, including Armstrong as the lowest. Explicitly naming both Texas counties without the region returned just the two requested figures. | Return the two named county records, source and year. |
+| Rank Potter, Randall or Lubbock counties in the Texas Panhandle | Ranked the same 26 counties and omitted Lubbock. | Identify that Lubbock falls outside this definition. Offer the named three or the named two inside the boundary. |
+| List the Texas Panhandle, then compare Potter and Randall for 2023 | Returned Randall and asked which state Potter was in. | Resolve both names inside the selected region. |
+| List the Seattle metro area, then say “Just King and Pierce counties, please” | Searched the Ohio edition’s feeds. | Keep the two Washington counties selected for the next question. |
+| Ask which regions Washington County belongs to, then say “The one in Oregon” | Switched to an Oregon edition search. The complete question with Oregon in the first turn returned five region names. | Return the same regions for either phrasing. |
+| Ask for combined 2023 GDP after listing Rio Grande Valley counties, or explicitly name the four Texas counties | Both forms produced four county figures and a highest/lowest summary. | Give a sourced total from compatible, complete observations or explain why one is unavailable. |
+| Compare median rent in South Texas and the Texas Panhandle | Displayed boundary overlap and no rent figures. | Show comparable published regional medians if available, or explain the limit and offer county rents. |
+| After comparing Potter and Randall GDP, ask “How much higher is that in percent?” | Suggested Nez Perce County, Idaho. | Retain the two GDP records and year, calculate from unrounded values, and name the county used as the percentage baseline. |
+| Ask what caused the 2023 GDP difference | Gave the dollar gap. | Distinguish the measured difference from a documented explanation and identify what evidence is available. |
+
+Two controls exercised existing safeguards. A 2035 Potter GDP query identified the missing observation and listed published years. A request for GDP per person identified the missing series and offered total GDP for the same two counties.
+
+The follow-up implementation retains the counties a reader names within a region, flags a named county outside the definition and offers to narrow the comparison. A misspelling can be corrected before Fetch ranks the places. Choosing the state for an ambiguous county resumes its region lookup. A percentage follow-up uses the two comparable observations and identifies the baseline for “higher” or “lower”. For two-region rent questions, Fetch explains the limits of county medians and offers the county records. Combined regional GDP and explanations of what caused a difference remain open.

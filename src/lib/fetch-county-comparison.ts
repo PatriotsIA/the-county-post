@@ -424,6 +424,35 @@ function uniqueSlots(slots: CountySlot[]) {
   });
 }
 
+// Read only a named list here. Whole-region questions use the region directory.
+export function regionalCountyComparison(text: string, members: CountySite[]) {
+  if (!/[,;&]|\b(?:and|or|versus|vs|against|than)\b/i.test(text)) return;
+  const question = text.replace(/(?:,?\s+please)?[?!.]*$/i, "").replace(/^(?:just|only)\s+/i, "");
+  const states = new Set(members.map(c => c.state));
+  const edition = states.size === 1 ? members[0].state : undefined;
+  const measure = countyMeasures.some(m => m.pattern.test(question));
+  const choosingPlaces = /^(?:just|only)\b/i.test(text) || countyReference(question, "right")?.start === 0;
+  if (!measure && !asksComparison.test(question) && !choosingPlaces) return;
+  // Separate the subject from a list so an unfamiliar first name still has a
+  // correction slot. Keep the original question for its measure and year.
+  let names = question.replace(/\s+in (?:19|20)\d{2}\s*$/i, "").trim();
+  const prefix = /^(.*?\b(?:among|between|for|of)\s+|[^,]+,\s*)/i.exec(names);
+  if (prefix && countyMeasures.some(m => m.pattern.test(prefix[1])) &&
+      !countyJurisdictionWord.test(prefix[1].replace(/^(?:which|what) county\b/i, "")) &&
+      !countyReference(prefix[1].replace(/,\s*$/, ""), "left"))
+    names = names.slice(prefix[0].length);
+  names = names.replace(/^compare\s+/i, "");
+  const slots = listSlots(names, undefined, edition);
+  if (slots.length < 2 || !slots.some(s => s.county || s.candidates?.length || s.name && countyJurisdictionWord.test(s.name))) return;
+  const scoped = slots.map(slot => {
+    const included = slot.candidates?.filter(c => members.includes(c));
+    if (included?.length === 1) return { county: included[0], state: included[0].state };
+    return included?.length ? { ...slot, candidates: included } : slot;
+  });
+  const query = countyComparisonQuestion("Compare counties by " + question, undefined, undefined, edition);
+  if (query) return { ...query, slots: uniqueSlots(scoped) };
+}
+
 export function countyComparisonQuestion(
   text: string,
   prior?: CountyComparison,

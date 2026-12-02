@@ -157,6 +157,8 @@ function row(v: unknown) {
 function viewFrom(v: unknown): FetchView {
   const r = record(v);
   switch (r.mode) {
+    case "regionCounty":
+      return { mode: r.mode, ...fields({ matches: nonempty(county), prompt: string })(r) };
     case "regionOverlap":
       return {mode: r.mode, ...fields({left: regionId, right: regionId, subject: string})(r)};
     case "region":
@@ -195,6 +197,7 @@ function viewFrom(v: unknown): FetchView {
         regionalSource: optional(regionId)(r.regionalSource),
         topic: optional(oneOf(figureTopics))(r.topic),
         annualRent: optional(bool)(r.annualRent),
+        percentGap: optional(oneOf(["higher", "lower"] as const))(r.percentGap),
         retryRanking: optional(oneOf(["low", "high", "winner", "fastest"] as const))(r.retryRanking),
         choices: optional(fields({
           reason: oneOf(["name", "tie"] as const),

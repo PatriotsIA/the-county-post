@@ -29,8 +29,8 @@ export function FetchRegionDirectory({ region, state, onState, onCounty, onCompa
   </section>;
 }
 
-export function FetchRegionOverlap({left, right, explore, openCounty}: {
-  left: FetchRegion; right: FetchRegion; explore: (r: FetchRegion) => void; openCounty: (c: CountySite) => void;
+export function FetchRegionOverlap({left, right, measureLabel, explore, openCounty}: {
+  left: FetchRegion; right: FetchRegion; measureLabel?: string; explore: (r: FetchRegion) => void; openCounty: (c: CountySite) => void;
 }) {
   const [selected, setSelected] = useState<number>();
   const [limit, setLimit] = useState(30);
@@ -52,6 +52,8 @@ export function FetchRegionOverlap({left, right, explore, openCounty}: {
   const shown = selected === undefined ? undefined : groups[selected];
   return <section>
     <h3>{left.name} and {right.name}</h3>
+    {measureLabel && <p>Fetch has county records for {measureLabel.toLowerCase()}. A published figure for each whole region is needed for this comparison.
+      {measureLabel.toLowerCase().includes("median") && " Averaging the county medians would give a different statistic."}</p>}
     <p>{summary}</p>
     {[left, right].map(r => <p key={r.id}>{r.name} · {r.counties.length} county editions. <a href={r.url} target="_blank" rel="noreferrer">{r.source}</a></p>)}
     {(left.missing?.length || right.missing?.length) ? <p>The overlap covers matching county editions. The Census lists some Connecticut boundaries as planning regions.</p> : null}
@@ -62,6 +64,6 @@ export function FetchRegionOverlap({left, right, explore, openCounty}: {
       {shown.counties.slice(0, limit).map(c => <button key={c.fips} onClick={() => openCounty(c)}>{c.displayName}, {c.state.abbr}</button>)}
       {shown.counties.length > limit && <button onClick={() => setLimit(limit + 30)}>Show more counties</button>}
     </div></section>}
-    <div className="fetch-actions">{[left, right].map(r => <button key={r.id} onClick={() => explore(r)}>Explore {r.name}</button>)}</div>
+    <div className="fetch-actions">{[left, right].map(r => <button key={r.id} onClick={() => explore(r)}>{measureLabel ? "See county figures for " : "Explore "}{r.name}</button>)}</div>
   </section>;
 }

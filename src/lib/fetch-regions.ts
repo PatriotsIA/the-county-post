@@ -137,8 +137,12 @@ export function findFetchRegions(text: string) {
       (/\b(?:university|college|school district)\b/i.test(text) && !/\b(?:metro|micro|metropolitan|micropolitan|greater)\b/i.test(text))) return;
   // A city followed by its postal state is an edition lookup, even if the city
   // shares a regional name (e.g. New England, ND or Appalachia, VA).
-  if (/\b(?:new england|appalachia|panhandle|west)\s*,/i.test(text)) return;
-  const words = normalize(text).split(" ");
+  const possibleCity = /\b(?:new england|appalachia|panhandle|west)\s*,\s*([a-z ]+)/i.exec(text);
+  if (possibleCity && states.some(s => [s.abbr, s.name].some(name =>
+    (possibleCity[1].trim().toLowerCase() + " ").startsWith(name.toLowerCase() + " ")))) return;
+  const tokens = [...text.matchAll(/[\p{L}\p{M}\d]+/gu)];
+  const words = tokens.map(token => normalize(token[0]));
+  const spans: [number, number][] = [];
   const found = new Set<FetchRegion>();
   let terms = 0;
   let unambiguous = true;
@@ -162,6 +166,10 @@ export function findFetchRegions(text: string) {
     if ((/^(?:(?:the )?(?:south|west|mountain|pacific|southeast|southwest|plains))$/.test(name) && words[end] && !/^(?:region|division|in|by|for|counties|and|or|has|have)$/.test(words[end]))
       || /^(?:county|parish|city)$/.test(words[end] || "")) { remainder.push(words[i++]); continue; }
     const mapped = names.get(name)!;
+    let start = i;
+    if (words[start - 1] === "the") start--;
+    if (["in", "within", "across", "of"].includes(words[start - 1])) start--;
+    spans.push([tokens[start].index, tokens[end - 1].index + tokens[end - 1][0].length]);
     terms++;
     if (mapped.length !== 1) unambiguous = false;
     for (const region of mapped) found.add(region);
@@ -170,10 +178,15 @@ export function findFetchRegions(text: string) {
   if (!found.size) return;
   let choices = [...found];
   const tail = remainder.join(" ");
+  // Preserve list commas, postal abbreviations and original county spellings.
+  let comparisonText = text;
+  for (const [start, end] of spans.reverse())
+    comparisonText = comparisonText.slice(0, start) + " " + comparisonText.slice(end);
+  comparisonText = comparisonText.replace(/^\s*[,;:]\s*|\s+([?!.])$/g, "$1").trim();
   const state = states.find(s => (" " + tail).endsWith(" in " + normalize(s.name)) || (" " + tail).endsWith(" in " + s.abbr.toLowerCase()));
   if (state && choices.length > 1) {
     const scoped = choices.filter(r => r.counties.some(c => c.state === state) || r.name.includes(", " + state.abbr + " "));
-    if (scoped.length) return { choices: scoped, subject: tail, state: undefined, pair: false };
+    if (scoped.length) return { choices: scoped, subject: tail, comparisonText, state: undefined, pair: false };
   }
-  return { choices, subject: tail, state, pair: terms === 2 && unambiguous && choices.length === 2 };
+  return { choices, subject: tail, comparisonText, state, pair: terms === 2 && unambiguous && choices.length === 2 };
 }
