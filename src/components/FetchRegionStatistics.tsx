@@ -1,39 +1,15 @@
 import { Link } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { getCountiesForState, type CountySite } from "../data/counties";
 import { states, type StateSite } from "../data/states";
 import type { FetchRegion } from "../lib/fetch-regions";
 import { statewideCrime } from "../lib/county-crime";
 import type { EditionStatistics } from "../lib/fetch-edition-statistics";
 import { historicalPopulation } from "../lib/fetch-atlas";
-import statisticsUrl from "../data/fetch-region-statistics.json?url";
-
-type Snapshot = {
-  years: number[]; census: string; bea: string; beaRelease: string;
-  areas: Record<string, { p: number[]; g: (number | null)[] | null }>;
-};
-let snapshot: Promise<Snapshot> | undefined;
-function loadStatistics() {
-  return snapshot ??= fetch(statisticsUrl).then(response => {
-    if (!response.ok) throw new Error("Regional figures unavailable");
-    return response.json() as Promise<Snapshot>;
-  }).catch((error: unknown) => { snapshot = undefined; throw error; });
-}
+import { areaId, gdpPerResident, useStatistics } from "../lib/fetch-statistics-snapshot";
 
 const number = new Intl.NumberFormat("en-US");
 const percent = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2, style: "percent" });
-
-function useStatistics() {
-  const [data, setData] = useState<Snapshot>();
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let current = true;
-    loadStatistics().then(value => { if (current) setData(value); }, () => { if (current) setFailed(true); });
-    return () => { current = false; };
-  }, [attempt]);
-  return {data, failed, retry: () => { setFailed(false); setAttempt(n => n + 1); }};
-}
 
 type StatisticsProps = {detail?: EditionStatistics["detail"]; year?: string; onNavigate?: () => void; listItem?: boolean} & (
   {region: FetchRegion; state?: string; edition?: never} |
@@ -70,16 +46,17 @@ export function FetchRegionStatistics({ region, state, edition, year, detail, on
   const population = total("p", index);
   const previous = total("p", index - 1);
   const gdp = total("g", index);
+  const perResident = detail === "gdpPerCapita" ? gdpPerResident(gdp, population) : undefined;
   const change = population != null && previous != null ? population - previous : undefined;
 
-  const crime = detail === "crime" && statewide ? statewideCrime(statewide.abbr) : undefined;
+  const crime = (detail === "crime" || detail === "violentCrime" || detail === "propertyCrime") && statewide ? statewideCrime(statewide.abbr) : undefined;
   const name = county ? county.displayName + ", " + county.state.abbr : statewide?.name || region?.name;
   return <section aria-label={region ? "Regional statistics" : "Edition statistics"}>
     <h3>{name}{scope ? " · " + scope.name : ""}</h3>
 
     {crime && <p><strong>Reported crime rates · 2025</strong><br/>
       {year && year !== "2025" ? `The statewide crime release covers 2025. A rate for ${year} is unavailable here.` :
-        `${number.format(crime.violent)} violent offenses and ${number.format(crime.property)} property offenses per 100,000 reporting population.`}
+        [detail !== "propertyCrime" && number.format(crime.violent) + " violent offenses", detail !== "violentCrime" && number.format(crime.property) + " property offenses"].filter(Boolean).join(" and ") + " per 100,000 reporting population."}
       {" "}<a href={crime.source.url} target="_blank" rel="noreferrer">{crime.source.name}</a></p>}
     {failed ? <p>Fetch couldn’t load the figures. <button onClick={retry}>Try again</button></p>
       : !data ? <p>Loading figures…</p>
@@ -93,8 +70,8 @@ export function FetchRegionStatistics({ region, state, edition, year, detail, on
         </p>
         {historic && population == null && <p>The 2020 Census counted {number.format(Number(historic.value))} residents on April 1 using this county’s historic boundary. <a href={historic.source.url}>2020 Census county counts</a></p>}
         <p><strong>GDP, {selected}</strong> · {gdp == null ? "BEA does not publish a separate GDP figure for every part of this boundary." : "$" + number.format(gdp * 1000) + " in current dollars"}</p>
-        {detail === "gdpPerCapita" && <p><strong>GDP per capita, {selected}</strong> · {gdp != null && population
-          ? "$" + number.format(Math.round(gdp * 1000 / population)) + " per resident, using current-dollar GDP and the July population estimate."
+        {detail === "gdpPerCapita" && <p><strong>GDP per capita, {selected}</strong> · {perResident != null
+          ? "$" + number.format(Math.round(perResident)) + " per resident, using current-dollar GDP and the July population estimate."
           : "Unavailable for this year."}</p>}
         <p>Sources · {region && <><a href={region.url} target="_blank" rel="noreferrer">{region.source}</a> · </>} <a href={data.census} target="_blank" rel="noreferrer">Census population estimates, Vintage 2025</a> · <a href={data.bea} target="_blank" rel="noreferrer">BEA county GDP, {data.beaRelease}</a></p>
         {!listItem && <p>You can ask {region && "“Which counties are included?” or "}“What about {selected === data.years[0] ? selected + 1 : selected! - 1}?”</p>}
@@ -115,8 +92,8 @@ export function FetchComparisonOverview({places, year}: {places: (CountySite | S
     <h4>Population and GDP · {selected}</h4>
     {places.slice(0, limit).map(place => {
       const county = "fips" in place;
-      const id = county ? place.fips : getCountiesForState(place.slug)[0]?.fips.slice(0, 2) + "000";
-      const row = data.areas[id];
+      const id = areaId(place);
+      const row = id ? data.areas[id] : undefined;
       const gdp = row?.g?.[i];
       return <p key={id}><strong>{county ? place.displayName + ", " + place.state.abbr : place.name}</strong><br/>
         {row ? number.format(row.p[i]) + " residents" : "Population unavailable for this boundary"} · {gdp == null ? "GDP unavailable for this boundary" : "$" + number.format(gdp * 1000) + " GDP"}

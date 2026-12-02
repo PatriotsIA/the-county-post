@@ -1,8 +1,8 @@
 import snapshot from "../data/fetch-state-census.json";
-import type { StateMeasure } from "./fetch-state-comparison";
+import type { stateMeasures } from "./fetch-state-comparison";
 
 type StateRow = { population: Record<string, number> } & Record<
-  Exclude<StateMeasure, "counties" | "population">,
+  Extract<(typeof stateMeasures)[number], {table: string}>["key"],
   number[]
 >;
 export const stateData: Record<string, StateRow> = snapshot;
