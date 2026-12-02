@@ -159,7 +159,7 @@ function viewFrom(v: unknown): FetchView {
   const r = record(v);
   switch (r.mode) {
     case "editionStatistics":
-      return {mode: r.mode, ...fields({county: optional(county), state: optional(state), year: optional(string), matches: optional(list(county))})(r)};
+      return {mode: r.mode, ...fields({county: optional(county), state: optional(state), year: optional(string), detail: optional(oneOf(["crime", "gdpPerCapita"] as const)), matches: optional(list(county))})(r)};
     case "regionCounty":
       return { mode: r.mode, ...fields({ matches: nonempty(county), prompt: string })(r) };
     case "regionOverlap":
@@ -190,6 +190,7 @@ function viewFrom(v: unknown): FetchView {
           years: list(integer),
           guidance: optional(string),
           surveyPeriod: optional(bool),
+          editingStates: optional(bool),
           rank,
         })(r.query),
       };

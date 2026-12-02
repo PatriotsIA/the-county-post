@@ -40,7 +40,7 @@ import { cityCrimeAnswer, crimeStatistic } from "../lib/fetch-city-crime";
 import { FetchAnswer, ResultLinks, type AnswerRequest } from "./FetchAnswer";
 import { tourLessons, tourTitles, type TourGuide } from "../data/fetch-lessons";
 import { atlasTopic, publishedMeasureQuestion } from "../lib/fetch-atlas-topics";
-import { comparisonQuestion, explicitStateList, type Comparison } from "../lib/fetch-state-comparison";
+import { comparisonQuestion, explicitStateList, isSingleStateAnswer, stateFigureSubject, stateScopeFollowup, type Comparison } from "../lib/fetch-state-comparison";
 import { asksForGDPTotal, addCountiesToStateComparison, countyComparisonQuestion, countyJurisdictionWord, countyMeasures, regionalCountyComparison, linkedComparisonResults, placeLabel, type CountyComparison } from "../lib/fetch-county-comparison";
 import { FetchCountyComparison } from "./FetchCountyComparison";
 import { FetchStateComparison } from "./FetchStateComparison";
@@ -520,7 +520,7 @@ export default function FetchGuide({
     if (
       next.mode === "cityLocations" ||
       (next.mode === "cityCrime" && next.choices.some((options) => options.length > 1)) ||
-      (next.mode === "compare" && (!next.query.metrics.length || !next.query.places.length)) ||
+      (next.mode === "compare" && !next.query.places.length) ||
       (next.mode === "compareCounties" &&
         (next.choices || !next.query.measure ||
           next.query.slots.some((s) => !s.county && !s.statewide) ||
@@ -1080,11 +1080,26 @@ export default function FetchGuide({
       }
     }
     if (regionalQuestion(original)) { setQuery(""); return; }
-    const statistics = editionStatisticsQuestion(original, county, state, view.mode === "editionStatistics" ? view : undefined);
+    const measureScope = view.mode === "compare" && isSingleStateAnswer(view.query) ? view.query.places[0]
+      : view.mode === "welcome" && !county ? state : undefined;
+    const statistics = editionStatisticsQuestion(original, county, state, view.mode === "editionStatistics" ? view : undefined, measureScope);
     if (statistics) {
       setQuery("");
       setView({...statistics, mode: "editionStatistics"});
       return;
+    }
+    const stateReply = stateScopeFollowup(question);
+    let previousStates = view.mode === "compare" ? view.query : undefined;
+    if (stateReply && view.mode === "editionStatistics" && view.state && !view.county && !view.detail) {
+      previousStates = {places: [view.state], metrics: [], years: view.year ? [Number(view.year)] : []};
+    }
+    if (stateFigureSubject(question) || (previousStates && stateReply)) {
+      const figures = comparisonQuestion(question, previousStates, county?.state || state);
+      if (figures) {
+        setQuery("");
+        setView({mode: "compare", query: figures, topic: asksForCause(question) ? "cause" : undefined});
+        return;
+      }
     }
     if (publishedMeasureQuestion(original)) {
       setQuery("");
@@ -1639,8 +1654,12 @@ export default function FetchGuide({
       )
     )
       selected = "catalog";
-    const conversationEdition =
-      !place && !pageScope ? view.mode === "editionStatistics" ? {county: view.county, state: view.county?.state || view.state} : (view.mode === "answer" || view.mode === "story") ? view.lookup : undefined : undefined;
+    let conversationEdition: {county?: CountySite; state?: StateSite | null} | undefined;
+    if (!place && !pageScope) {
+      if (view.mode === "editionStatistics") conversationEdition = {county: view.county, state: view.county?.state || view.state};
+      else if (view.mode === "compare" && isSingleStateAnswer(view.query)) conversationEdition = {state: view.query.places[0]};
+      else if (view.mode === "answer" || view.mode === "story") conversationEdition = view.lookup;
+    }
     const contextCounty = conversationEdition
       ? conversationEdition.county
       : pageScope
@@ -1830,7 +1849,7 @@ export default function FetchGuide({
             {lastQuestion && view.mode !== "tour" && <p className="fetch-question">{lastQuestion}</p>}
 
             {view.mode === "editionStatistics" && (view.county || view.state
-              ? <FetchRegionStatistics edition={(view.county || view.state)!} year={view.year} onNavigate={close} />
+              ? <FetchRegionStatistics edition={(view.county || view.state)!} year={view.year} detail={view.detail} onNavigate={close} />
               : <p>{view.matches?.length ? "Which state is " + view.matches[0].displayName + " in? " + view.matches.slice(0, 5).map(c => c.state.name).join(", ") + (view.matches.length > 5 ? " and others." : ".") : "Which state or county would you like statistics for? Type its name, for example “Potter County, Texas.”"}</p>)}
             {view.mode === "regionCounty" && <section>
               <h3>{view.prompt}</h3>
@@ -2422,6 +2441,8 @@ export default function FetchGuide({
               placeholder={
                 view.mode === "place"
                   ? "City, county, or state…"
+                  : view.mode === "compare" && isSingleStateAnswer(view.query)
+                    ? "Ask about " + view.query.places[0].name + "…"
                   : view.mode === "compareCounties" || view.mode === "compare"
                     ? "Ask about this comparison…"
                   : county

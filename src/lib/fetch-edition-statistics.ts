@@ -3,27 +3,46 @@ import type { CountySite } from "../data/counties";
 import type { StateSite } from "../data/states";
 import { countyMatches, formalCountyReference, namesCounty, normalizeEditionQuestion } from "./fetch-guide";
 
-export type EditionStatistics = { county?: CountySite; state?: StateSite; year?: string; matches?: CountySite[] };
+export type EditionStatistics = { county?: CountySite; state?: StateSite; year?: string; detail?: "crime" | "gdpPerCapita"; matches?: CountySite[] };
 
 const topic = "(?:stats|statistics|facts|figures|numbers|demographics|overview|snapshot|profile)";
 const prefix = new RegExp("^(?:(?:please|can you|could you) )?(?:(?:give|show|tell) me |what are |what['’]s |get )?(?:(?:some|the|a|an|key|quick|basic|latest|current|county|state|regional) )*" + topic + "\\b(?: (?:about|on|for|of|in))?\\s*(.*)$", "i");
 const suffix = new RegExp("^(.+?)(?:[’']s)?\\s+" + topic + "$", "i");
 
-export function overviewPlaces(question: string) {
-  return (prefix.exec(question) || suffix.exec(question) || /^tell me about (.+)$/i.exec(question))?.[1];
+const stateMeasure = "(?:(?:nominal |current-dollar )?(?:gdp|gross domestic product)(?: per (?:capita|person))?|(?:(?:violent|property) )?crime(?: statistics| stats| rates?)?)";
+const metricThenPlace = new RegExp("^(" + stateMeasure + ")(?: (?:of|in|for) (.+))?$", "i");
+const placeThenMetric = new RegExp("^(.+?)(?:[’']s)? (" + stateMeasure + ")$", "i");
+
+function stateSubject(place?: string) {
+  return place ? getExactSearchState(place.replace(/(?:,?\s+the state|\s+state)$/i, "")) : undefined;
 }
 
-export function editionStatisticsQuestion(text: string, home?: CountySite, state?: StateSite, prior?: EditionStatistics): EditionStatistics | undefined {
+export function overviewPlaces(question: string) {
+  const subject = question.replace(/^(?:(?:can|could) you |please )?(?:(?:give|show|tell) me |what (?:are|is) )?(?:the )?/i, "");
+  return (prefix.exec(question) || suffix.exec(subject) || /^tell me (?:more )?about (.+)$/i.exec(question)
+    || /^what(?:['’]s| is) (.+?) like$/i.exec(question) || /^how (?:big|large) is (.+)$/i.exec(question))?.[1];
+}
+
+export function editionStatisticsQuestion(text: string, home?: CountySite, state?: StateSite, prior?: EditionStatistics, measureScope?: StateSite): EditionStatistics | undefined {
   const years = text.match(/\b(?:19|20)\d{2}\b/g) || [];
   if (years.length > 1) return;
   const year = years[0];
   const question = normalizeEditionQuestion(text).replace(/(?:\b(?:in|for|from|just)\s+)?\b(?:19|20)\d{2}\b/ig, "")
     .replace(/[?.!]+$/g, "").replace(/,?\s*please\s*$/i, "").trim();
-  const gdp = /^(?:(?:what(?:['’]s| is| was)|show me) )?(?:the )?(?:nominal |current.dollar )?(?:gdp|gross domestic product)(?: (?:of|in|for) (.+))?$/i.exec(question);
-  if (gdp) {
-    const scope = gdp[1] ? getExactSearchState(gdp[1]) : prior?.state;
-    if (!gdp[1] && prior?.county) return {...prior, year: year || prior.year};
-    if (scope) return {state: scope, year: year || (!gdp[1] ? prior?.year : undefined)};
+  const namedOverview = /^(?:(?:please )?(?:show|tell|give) me (?:the )?data (?:for|on|about|in) (.+)|(.+?)(?:[’']s)? (?:state )?data)$/i.exec(question);
+  const dataState = stateSubject(namedOverview?.[1] || namedOverview?.[2]);
+  if (dataState) return {state: dataState, year};
+  // Resolve a whole statewide subject before a town sharing the state's name.
+  const subject = question.replace(/^(?:(?:what(?:['’]s| is| are| was| were| about)|how about|show me|tell me) )?(?:the )?/i, "");
+  const metricFirst = metricThenPlace.exec(subject);
+  const placeFirst = metricFirst ? null : placeThenMetric.exec(subject);
+  if (metricFirst || placeFirst) {
+    const metric = metricFirst?.[1] || placeFirst![2];
+    const place = metricFirst?.[2] || placeFirst?.[1];
+    const scope = place ? stateSubject(place) : prior?.state || measureScope;
+    const detail = /crime/i.test(metric) ? "crime" : /per (?:capita|person)/i.test(metric) ? "gdpPerCapita" : undefined;
+    if (!place && !detail && prior?.county) return {...prior, year: year || prior.year};
+    if (scope && (place || !prior?.county)) return {state: scope, detail, year: year || (!place ? prior?.year : undefined)};
   }
   const explicit = overviewPlaces(question);
   if (explicit == null && !prior) return;
@@ -37,12 +56,12 @@ export function editionStatisticsQuestion(text: string, home?: CountySite, state
   if (/^(?:my|this|our) county$/i.test(place)) return {county: home, year};
   if (/^(?:my|this|our) state$/i.test(place)) return {state: home?.state || state, year};
 
-  const namedState = getExactSearchState(place.replace(/^(?:the one )?in /i, ""));
+  const namedState = stateSubject(place.replace(/^(?:the one )?in /i, ""));
   if (prior?.matches?.length && namedState && explicit == null) {
     const matches = prior.matches.filter(c => c.state === namedState);
     return matches.length === 1 ? {county: matches[0], year: year || prior.year} : prior;
   }
-  if (namedState) return {state: namedState, year: year || (!explicit ? prior?.year : undefined)};
+  if (namedState) return {state: namedState, detail: explicit == null ? prior?.detail : undefined, year: year || (!explicit ? prior?.year : undefined)};
   const matches = countyMatches(formalCountyReference(place)?.place || place).filter(c => namesCounty(place, c));
   if (!matches.length) return;
   const scoped = matches.filter(c => c.state === preferred);
