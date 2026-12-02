@@ -1,4 +1,4 @@
-import { asksAboutRecord, requestedFigureHelp, type FigureTopic } from "../lib/fetch-figure-help";
+import { asksAboutRecord, asksForCause, requestedFigureHelp, type FigureTopic } from "../lib/fetch-figure-help";
 import { FetchFigureHelp } from "./FetchFigureHelp";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -176,6 +176,7 @@ export default function FetchGuide({
     recordFetchOutcome(outcome, route, started);
   }, []);
   const [view, updateView] = useState<View>({ mode: "welcome" });
+  const combinedGDP = view.mode === "compareCounties" && !!view.query.totalGDP && view.query.measure?.key === "gdp";
   const [returnLesson, setReturnLesson] = useState<TourView>();
   const [pickerState, setPickerState] = useState("");
   useEffect(() => {
@@ -447,7 +448,7 @@ export default function FetchGuide({
     setUpdatedFrom(previous);
   }
   const [thinking, setThinking] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open || !historyPage) return;
     panel.current?.querySelector<HTMLElement>(".fetch-history h3")?.focus({ preventScroll: true });
   }, [open, historyPage, transcript]);
@@ -841,7 +842,7 @@ export default function FetchGuide({
     const members = region.counties.filter(c => !abbr || c.state.abbr === abbr);
     const query = regionalCountyComparison(text, members);
     if (!query || (followup && !query.slots.some(s => s.county && members.includes(s.county)))) return false;
-    setView({ mode: "compareCounties", query, regionalSource: region.id });
+    setView({ mode: "compareCounties", query, regionalSource: region.id, topic: asksForCause(text) ? "cause" : undefined });
     return true;
   }
 
@@ -887,7 +888,7 @@ export default function FetchGuide({
         if (query) {
           query.totalGDP = totalGDP && !query.trend && !query.criteria && !!query.measure;
           query.slots = members.map(county => ({county, state: county.state}));
-          setView({mode: "compareCounties", query, regionalSource: region.id});
+          setView({mode: "compareCounties", query, regionalSource: region.id, topic: asksForCause(subject) ? "cause" : undefined});
           return;
         }
       }
@@ -1050,6 +1051,17 @@ export default function FetchGuide({
       }
     }
     if (view.mode === "compareCounties") {
+      // An abbreviated county name can refer back to one of the displayed rows.
+      const whyPlace = /^why (?:is|was) (.+?)(?:['’]s (.+?))? (?:higher|lower|larger|smaller)[?!.]*$/i.exec(question);
+      if (whyPlace && view.query.measure && !view.query.criteria &&
+          (!whyPlace[2] || view.query.measure.pattern.test(whyPlace[2])) &&
+          view.query.slots.filter(slot => {
+            const place = slot.county || slot.statewide;
+            return place && matchesResultName(place, whyPlace[1]);
+          }).length === 1) {
+        setView({ ...view, choices: undefined, topic: "cause" });
+        return;
+      }
       const percentGap = /^(?:and )?(?:how much (higher|lower|more|less)(?: (?:is|was) (?:that|it))? (?:in percent(?:age terms)?|as a percentage)|(?:what|how many) percent (higher|lower|more|less)(?: (?:is|was) (?:that|it))?)[?!.]*$/i.exec(question);
       if (percentGap) {
         const direction = /lower|less/i.test(percentGap[1] || percentGap[2]) ? "lower" : "higher";
@@ -1140,7 +1152,8 @@ export default function FetchGuide({
     if ((view.mode === "compare" && view.query.metrics.length && view.query.places.length) ||
         (view.mode === "compareCounties" && view.query.measure && view.query.slots.some(slot => slot.county || slot.statewide))) {
       const topic = requestedFigureHelp(question);
-      if (topic || (view.topic && /^(?:show (?:me )?(?:the |my )?(?:figures|numbers|comparison)(?: again)?|back to (?:the |my )?(?:figures|comparison))[.!?]*$/i.test(question))) {
+      const supportedTopic = topic && (topic !== "calculation" || combinedGDP);
+      if (supportedTopic || (view.topic && /^(?:show (?:me )?(?:the |my )?(?:figures|numbers|comparison)(?: again)?|back to (?:the |my )?(?:figures|comparison))[.!?]*$/i.test(question))) {
         setView(view.mode === "compareCounties" && view.choices
           ? { ...view, choices: undefined, query: { ...view.query, guidance: undefined }, topic }
           : { ...view, topic });
@@ -1293,7 +1306,7 @@ export default function FetchGuide({
     if (countyComparison && !wantsCities) {
       const retainedRegion = view.mode === "compareCounties" && countyComparison.slots.every(slot => view.query.slots.includes(slot))
         ? view.regionalSource : undefined;
-      setView({ mode: "compareCounties", query: countyComparison, regionalSource: retainedRegion });
+      setView({ mode: "compareCounties", query: countyComparison, regionalSource: retainedRegion, topic: asksForCause(question) ? "cause" : undefined });
       return;
     }
     const stateContext = county
@@ -1312,7 +1325,7 @@ export default function FetchGuide({
         stateContext,
       );
       if (comparison) {
-        setView({ mode: "compare", query: comparison });
+        setView({ mode: "compare", query: comparison, topic: asksForCause(question) ? "cause" : undefined });
         return;
       }
     }
@@ -1411,7 +1424,7 @@ export default function FetchGuide({
         stateContext,
       );
     if (comparison) {
-      setView({ mode: "compare", query: comparison });
+      setView({ mode: "compare", query: comparison, topic: asksForCause(question) ? "cause" : undefined });
       return;
     }
     const context =
@@ -2068,7 +2081,11 @@ export default function FetchGuide({
             )}
             {((view.mode === "compareCounties" && view.query.measure && view.query.slots.some(s => s.county || s.statewide)) ||
               (view.mode === "compare" && view.query.metrics.length > 0 && view.query.places.length > 0)) &&
-              <FetchFigureHelp topic={view.topic} ask={ask} />}
+              <FetchFigureHelp topic={view.topic} ask={ask}
+                totalGDP={combinedGDP}
+                countyGDP={view.mode === "compareCounties" && !view.query.criteria && !view.query.trend && !view.query.totalGDP &&
+                  ["gdp", "real-gdp"].includes(view.query.measure?.key || "") && view.query.slots.length >= 2 &&
+                  view.query.slots.every(slot => slot.county)} />}
             {(open || keepResults) && view.mode === "compareCounties" && (
               <FetchCountyComparison
                 topic={view.topic}

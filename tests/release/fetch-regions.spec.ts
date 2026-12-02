@@ -148,6 +148,13 @@ test("regional GDP uses all county observations for one year and preserves the o
   const answer = d.getByText(/^Combined GDP for/);
   await ask("What was the GDP of the Rio Grande Valley in 2023?");
   await expect(answer).toContainText("4 counties in 2023 was $11,602,000");
+  await ask("How did you calculate the total?");
+  await expect(d.getByText(/adds the unrounded amounts/)).toBeVisible();
+  const ledger = d.getByRole("region", {name: "Sources for GDP in current dollars in 2023"});
+  await expect(ledger.getByRole("listitem")).toHaveCount(4);
+  await expect(ledger.getByRole("listitem").filter({hasText:"Cameron County"})).toContainText("$1,234,000");
+  await expect(ledger.getByRole("link")).toHaveCount(4);
+  await expect(answer).toContainText("$11,602,000");
   await ask("What about 2022?");
   await expect(answer).toContainText("4 counties in 2022 was $0");
   await ask("What was the total GDP of the Rio Grande Valley?");
@@ -169,6 +176,12 @@ test("regional GDP uses all county observations for one year and preserves the o
   await expect(answer).toHaveCount(0);
   await d.getByRole("button", {name:"Show combined GDP"}).click();
   await expect(answer).toContainText("2 counties in 2023 was $4,690,000");
+  await ask("Leave out Starr");
+  await expect(answer).toContainText("1 county in 2023 was $1,234,000");
+  await expect(d.getByText(/For each missing place/)).toHaveCount(0);
+  await ask("Remove Cameron");
+  await expect(d.getByText(/at least one county/)).toBeVisible();
+  await expect(answer).toContainText("1 county in 2023 was $1,234,000");
   await ask("What was the combined real GDP of the Rio Grande Valley in 2023?");
   await expect(d.getByText(/Chained-dollar county figures/)).toBeVisible();
 });

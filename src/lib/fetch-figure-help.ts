@@ -1,8 +1,10 @@
-export const figureTopics = ["sources", "median", "margin", "points", "reliability"] as const;
+export const figureTopics = ["sources", "median", "margin", "points", "reliability", "cause", "calculation"] as const;
 export type FigureTopic = typeof figureTopics[number];
 
 export const figureQuestions: Record<FigureTopic, string> = {
   sources: "Where did these figures come from?",
+  calculation: "How did you calculate the total?",
+  cause: "What explains this difference?",
   median: "What does median mean?",
   margin: "What does margin of error mean?",
   points: "What are percentage points?",
@@ -11,6 +13,8 @@ export const figureQuestions: Record<FigureTopic, string> = {
 
 export const figureExplanations: Record<FigureTopic, string> = {
   sources: "Each result below identifies its source and reporting period when available. Open the source to check the original figures.",
+  calculation: "Fetch checks each county’s annual GDP series and reporting year, converts the figures to current U.S. dollars, and adds the unrounded amounts. The county records below show the inputs.",
+  cause: "These records measure the selected places. They don’t establish what caused a difference or change.",
   median: "The median is the middle value when the observations are sorted. For median rent, half the rental homes covered by the estimate have rent at or below that amount and half at or above it.",
   margin: "The ± sign shows how much a survey estimate can vary because it comes from a sample. For example, an estimate of $1,000 with a margin of ±$30 has a range of $970 to $1,030.",
   points: "Percentage points measure the gap between two percentages. If 80% of households in one county have internet and 85% in another do, the difference is 5 percentage points.",
@@ -34,9 +38,18 @@ const reliabilityQuestions = [
   /^can i trust (?:these|those|the) (?:figures|numbers|estimates)$/,
 ];
 
+// Used only after resolving a comparison and its named places. A question
+// about why a record is missing is a coverage question, not a causal claim.
+export function asksForCause(question: string) {
+  return /^(?:why\b|what (?:caused|causes|explains|drove|drives|led to|accounts for)\b)/i.test(question.trim()) &&
+    !/\b(?:unavailable|missing|no data|no records?|suppressed|different years)\b/i.test(question);
+}
+
 export function requestedFigureHelp(question: string): FigureTopic | undefined {
   const text = question.toLowerCase().trim().replace(/’/g, "'").replace(/[?!.]+$/, "")
     .replace(/^(?:(?:can|could) you )?(?:please )?/, "");
+  if (/^(?:why(?: is that| is it (?:higher|lower)| did (?:that|it) (?:happen|change))?|(?:what (?:caused|explains|drove|accounts for)|why is there) (?:it|that|(?:this|that|the|a) (?:gap|difference|change|increase|decrease|decline)))$/.test(text)) return "cause";
+  if (/^(?:show (?:me )?(?:the |your )?(?:math|calculation)|how (?:did you (?:calculate|get)|was) (?:that|this|it|the total|that total)(?: calculated)?)$/.test(text)) return "calculation";
   if (sourceQuestions.some(pattern => pattern.test(text))) return "sources";
   if (reliabilityQuestions.some(pattern => pattern.test(text))) return "reliability";
   const term = /^(?:(?:what (?:does|do|is|are)|what's|explain) (?:a |the )?)?(median|margins? of error|percentage points?)(?: mean)?$/.exec(text)?.[1];

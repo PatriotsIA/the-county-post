@@ -828,3 +828,28 @@ test("older comparison backups keep their destinations and explain when the rank
   await d.getByRole("button", {name:"Use updated ranking"}).click();
   await expect(page).toHaveURL(/\/texas\/randall\/economic-data\?/);
 });
+
+test("causal questions retain the selected places, evidence and reporting year", async ({page}) => {
+  await economy(page);
+  const d = await start(page, "/ohio");
+  const evidence = d.getByText(/don’t establish what caused/);
+  await ask(page, "What caused the difference in 2020 GDP between Potter and Randall counties in Texas?");
+  await expect(evidence).toBeVisible();
+  await expect(d.getByText(/Randall County, TX has the higher published figure by \$800,000/)).toBeVisible();
+  await d.getByRole("button", {name:"Check source records"}).click();
+  const sources = d.getByRole("region", {name:"Sources for GDP in current dollars in 2020"});
+  await expect(sources.getByRole("link")).toHaveCount(2);
+  await ask(page, "Why is that?");
+  await expect(evidence).toBeVisible();
+  await ask(page, "Why is Randall's GDP higher?");
+  await expect(evidence).toBeVisible();
+  await d.getByRole("button", {name:"Compare population for these places"}).click();
+  await expect(d.getByRole("heading", {name:"Population · 2020"})).toBeVisible();
+  for (const place of ["Potter County, TX", "Randall County, TX"])
+    await expect(d.getByRole("region", {name:place})).toBeVisible();
+  await expect(evidence).toHaveCount(0);
+  await ask(page, "Compare population in Texas and Oklahoma");
+  await ask(page, "What drove that change?");
+  await expect(evidence).toBeVisible();
+  await expect(d.locator("dt")).toHaveText(["Texas","Oklahoma"]);
+});
