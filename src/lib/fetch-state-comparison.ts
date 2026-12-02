@@ -52,6 +52,7 @@ export type Comparison = {
   years: number[];
   guidance?: string;
   surveyPeriod?: boolean;
+  editingStates?: boolean;
   rank?: "low" | "high";
 };
 const names = states.flatMap((s) => [s.name, s.abbr]).sort((a, b) => b.length - a.length);
@@ -74,17 +75,59 @@ const ambiguous = new Set([
   "md",
   "co",
 ]);
-export function namedStates(text: string) {
-  const found = new Set<StateSite>();
-  for (const match of text.matchAll(new RegExp("\\b(" + names.join("|") + ")\\b", "gi"))) {
+const stateToken = new RegExp("\\b(?:" + names.join("|") + ")\\b", "gi");
+const followingState = new RegExp("^\\s+(?:(?:the )?state of )?(?:" + names.join("|") + ")\\b", "i");
+function stateMentions(text: string) {
+  return [...text.matchAll(stateToken)].flatMap(match => {
     const name = match[0];
-    if (name.length === 2 && name !== name.toUpperCase() && ambiguous.has(name.toLowerCase())) continue;
-    const state = states.find(
-      (s) => s.name.toLowerCase() === name.toLowerCase() || s.abbr === name.toUpperCase(),
-    );
-    if (state) found.add(state);
+    const before = text.slice(0, match.index);
+    const after = text.slice(match.index! + name.length);
+    if (name.length === 2) {
+      if (name !== name.toUpperCase() && ambiguous.has(name.toLowerCase())) return [];
+      if (!before.trim() && /^(?:hi|oh|ok)$/i.test(name) && /^[,! ]+\s*(?:what|how|could|can|please|show|tell|give)\b/i.test(after)) return [];
+      if (/^me$/i.test(name) && /\b(?:show|tell|give|find|get)\s+$/i.test(before)) return [];
+      if (/^in$/i.test(name) && !/\b(?:in|of|for|compare|with|versus|and|from|to)\s+$/i.test(before) && (followingState.test(after) || /^\s+(?:the\b|(?:19|20)\d{2}\b)/i.test(after))) return [];
+      if (/^or$/i.test(name) && followingState.test(after) && !/\b(?:compare|in|and|with|versus|vs)\s*$/i.test(before)) return [];
+    }
+    const state = getExactSearchState(name);
+    return state ? [{state, index: match.index!, name}] : [];
+  });
+}
+
+export function namedStates(text: string) {
+  return [...new Set(stateMentions(text).map(m => m.state))];
+}
+
+const unsupportedMeasure = /\b(gdp|unemployment|inflation|poverty|homeownership|broadband|uninsured|disability|school enrollment|commute|vacancy|labor force|traffic deaths|tax(?:es)?|voter turnout|crime|(?:average|mean) (?:\w+ ){0,2}(?:rent|income|age|prices?|value)|household size|cost of living|land area|density|weather)\b/i;
+const stateAddition = /^(?:please )?(?:add|include|and|also compare|compare (?:it|that|this|them) (?:to|with)|(?:compared? (?:to|with)|versus|vs\.?))\s+/i;
+function stateOnlyReply(text: string) {
+  return getExactSearchState(text.replace(/^(?:(?:what|how) about|just|only|now|and|in|for)\s+/i, "")
+    .replace(/\s+(?:in |for )?(?:19|20)\d{2}(?=[?.!]*$)/i, "")
+    .replace(/\s+(?:instead|only|please)(?=[?.!]*$)/i, "").replace(/[.?!]+$/, ""));
+}
+
+// Give an exact state subject precedence over a homonymous town. Any other
+// place words (e.g. Portland in Oregon or Kansas City) stay with the locality router.
+export function stateFigureSubject(text: string) {
+  const mentions = stateMentions(text);
+  if (mentions.length !== 1) return false;
+  const {index, name} = mentions[0];
+  let rest = text.slice(0, index) + " " + text.slice(index + name.length).replace(/^['’]s\b/i, "");
+  if (!stateMeasures.some(m => m.pattern.test(rest)) && !unsupportedMeasure.test(rest)) return false;
+  for (const m of stateMeasures) {
+    // The income intent also accepts “how much … earn”; keep any location inside that phrase.
+    rest = rest.replace(m.key === "income" ? /household income|incomes?|earn/gi : m.pattern, " ");
   }
-  return [...found];
+  rest = rest.replace(unsupportedMeasure, " ");
+  return !rest.replace(/\b(?:what|s|is|are|was|were|does|do|has|have|how|many|much|can|could|you|please|show|tell|give|me|the|a|an|its|of|from|for|in|at|on|as|and|about|here|my|this|state|statewide|people|there|live|median|monthly|gross|average|violent|property|rates?|statistics|latest|current|total|per|capita|person|population|percentage|percent|level|levels|access|between|to|through|(?:19|20)\d{2})\b|[\s?!,.’'–—-]/gi, "");
+}
+
+export function isSingleStateAnswer(query: Comparison) {
+  return query.places.length === 1 && !query.editingStates;
+}
+
+export function stateScopeFollowup(text: string) {
+  return stateOnlyReply(text) || (stateAddition.test(text) && getExactSearchState(text.replace(stateAddition, "").replace(/[.?!]+$/, "")));
 }
 
 const stateList = new RegExp(
@@ -120,8 +163,9 @@ export function comparisonQuestion(
   if (prior && correction) {
     const from = correction.from && getExactSearchState(correction.from);
     const to = getExactSearchState(correction.to);
+    if (!correction.from && to && isSingleStateAnswer(prior)) return {...prior, places: [to], guidance: undefined};
     if (!from || !to || !prior.places.includes(from))
-      return { ...prior, guidance: "Choose Change place beside the state you want to correct." };
+      return { ...prior, guidance: "Which state should I replace? Type “replace Texas with Iowa,” for example, or “just Iowa” to see one state." };
     if (from !== to && prior.places.includes(to))
       return { ...prior, guidance: "That state is already in your comparison." };
     return { ...prior, places: prior.places.map(s => s === from ? to : s), guidance: undefined };
@@ -140,15 +184,16 @@ export function comparisonQuestion(
     ? states.filter((s) => s.abbr !== "DC" || /\b(?:DC|District of Columbia)\b/i.test(text))
     : namedStates(text);
   const localReference = /\b(?:my state|our state|this state|here)\b/i.test(text);
-  const places =
-    edition && localReference && named.length && !named.includes(edition)
-      ? [edition, ...named]
-      : named.length || prior?.places.length || !edition
-        ? named
-        : [edition];
-  const asksCompare = /\b(compar(?:e|ing|ison)|versus|vs\.?|side by side|difference between)\b/i.test(text);
-  if (named.length === 1 && explicitCounty(text)) return;
-  if (!named.length && (edition || prior) && requestedPlace(text)) return;
+  const asksCompare = /\b(compar(?:e|ing|ison)|versus|vs\.?|side by side|difference between|than)\b/i.test(text);
+  const refersToEdition = !!edition && /\b(?:my|this|our) state\b/i.test(text);
+  let places = named;
+  if (edition && named.length && asksCompare && localReference && !named.includes(edition)) {
+    places = [edition, ...named];
+  } else if (edition && !named.length && (refersToEdition || !prior?.places.length)) {
+    places = [edition];
+  }
+  if (named.length === 1 && !stateFigureSubject(text) && explicitCounty(text)) return;
+  if (!named.length && (edition || prior) && !refersToEdition && requestedPlace(text)) return;
   const perCapita = incomePerPerson.test(text);
   const metrics = stateMeasures
     .filter(
@@ -163,21 +208,12 @@ export function comparisonQuestion(
     text,
   );
   if (growth && years.length < 2) years = [...new Set([years[0] || 2020, 2025])];
-  const followup =
-    prior &&
-    (!asksCompare || /^also compare\b/i.test(text)) &&
-    !/\b(weather|forecast|news|open|take me|stories|tour|help)\b/i.test(text) &&
-    (rank ||
-      metrics.length ||
-      years.length ||
-      /^(?:add|include|also compare|and|what about|how about)\b/i.test(text) ||
-      (places.length &&
-        [places[0].name, places[0].abbr].some((n) => n.toLowerCase() === text.trim().toLowerCase())));
+  const adding = stateAddition.test(text) && !/\binstead\b/i.test(text);
+  const replying = !!stateOnlyReply(text) || (refersToEdition && /^(?:(?:what|how) about )?(?:my|this|our) state[.?!]*$/i.test(text));
+  const followup = prior && !/\b(weather|forecast|news|open|take me|stories|tour|help)\b/i.test(text) &&
+    (adding || replying || (!named.length && !asksCompare && (rank || metrics.length || years.length)));
   const numeric = /\b(higher|lower|more|less|fewer|bigger|larger|smaller|highest|lowest)\b/i.test(text);
-  const unsupported =
-    /\b(gdp|unemployment|inflation|tax(?:es)?|voter turnout|crime|(?:average|mean) (?:\w+ ){0,2}(?:rent|income|age|prices?|value)|household size|cost of living|land area|density|weather)\b/i.test(
-      text,
-    );
+  const unsupported = unsupportedMeasure.test(text);
   if (
     !asksCompare &&
     !(places.length && (metrics.length || (unsupported && named.length && !/weather/i.test(text)))) &&
@@ -193,18 +229,16 @@ export function comparisonQuestion(
   return {
     rank: rank || (asksForLowerFigure(text) ? "low" : undefined),
     surveyPeriod: singleSurveyPeriod || (followup && !years.length && prior?.surveyPeriod) || false,
-    places:
-      followup &&
-      places.length &&
-      (prior.places.length === 1 || /^(?:add|include|and|also compare)\b/i.test(text))
-        ? [...new Set([...prior.places, ...places])]
-        : places.length
-          ? places
-          : prior?.places || [],
+    editingStates: /^compare (?:the )?states[?!.]*$/i.test(text) || (followup && !named.length && prior.editingStates) || undefined,
+    places: followup && adding
+      ? [...new Set([...prior.places, ...places])]
+      : places.length ? places : prior?.places || [],
     metrics: unsupported ? [] : metrics.length ? metrics : followup ? prior.metrics : [],
     years: years.length ? years : followup ? prior.years : [],
     guidance: unsupported
-      ? "The state measures available here are listed below. Pick one, or open a state edition for its coverage."
+      ? places.length === 1
+        ? `Fetch has no statewide figure for that measure in ${places[0].name}. You can ask for statewide population, GDP or median rent, or name a county to check its data.`
+        : "The state measures available here are listed below. Pick one, or open a state edition for its coverage."
       : surveyTrend
         ? "For survey measures Fetch has one five-year estimate, covering 2020–2024. A change over time needs estimates from more than one period."
         : undefined,

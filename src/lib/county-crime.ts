@@ -81,6 +81,11 @@ const defaultDomain = {
   sourceIds: [],
 };
 
+export function statewideCrime(abbr: string) {
+  const [violent, property] = states[abbr];
+  return {violent, property, source: sources.agency};
+}
+
 export function countyCrime(county: CountySite) {
   const row = records[county.fips];
   const metrics: CountyAtlasMetric[] = [];

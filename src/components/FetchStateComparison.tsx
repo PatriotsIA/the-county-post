@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { stateData, populationSource } from "../lib/fetch-state-data";
 import { states } from "../data/states";
 import { getCountiesForState } from "../data/counties";
-import { stateMeasures, type Comparison, type StateMeasure } from "../lib/fetch-state-comparison";
+import { isSingleStateAnswer, stateMeasures, type Comparison, type StateMeasure } from "../lib/fetch-state-comparison";
 
 const number = new Intl.NumberFormat("en-US");
 const money = new Intl.NumberFormat("en-US", {
@@ -25,11 +25,12 @@ export function FetchStateComparison({
   onNavigate: () => void;
 }) {
   const { places, metrics, years } = query;
+  const single = isSingleStateAnswer(query);
   const showSources = topic === "sources";
   const slots = Math.min(states.length, Math.max(2, places.length + 1));
   return (
     <section className="fetch-answer fetch-comparison">
-      <h3>Compare states</h3>
+      <h3>{single ? places[0].name : "Compare states"}</h3>
       {query.guidance && <p>{query.guidance}</p>}
       {!metrics.length && places.length > 0 && !query.guidance && <FetchComparisonOverview places={places} year={years[0]?.toString()} />}
       {(!places.length) && <p>Type the states and what you want to compare, for example “Compare rent in Texas and Oklahoma.”</p>}
@@ -174,7 +175,7 @@ export function FetchStateComparison({
             })}
           </section>
         )}
-      <details className="fetch-comparison-editor">
+      {!single && <details className="fetch-comparison-editor">
         <summary>Edit state comparison</summary>
       <div className="fetch-state-pickers" aria-live="off">
         {Array.from({ length: slots }, (_, i) => (
@@ -257,7 +258,7 @@ export function FetchStateComparison({
           </select>
         </label>
       )}
-      </details>
+      </details>}
       {places.map((s) => (
         <Link key={s.slug} to={"/" + s.slug} onClick={onNavigate}>
           Open the {s.name} edition
