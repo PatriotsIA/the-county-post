@@ -1,6 +1,6 @@
-import { integer, invalid, list, record, safeLink, string, unpackContext } from "./fetch-chat-context";
+import { integer, invalid, list, record, resultFlags, safeLink, savedLink, string, unpackContext, type ChatLink } from "./fetch-chat-context";
 
-export type ChatLink = { label: string; href: string; targetId?: string };
+export type { ChatLink } from "./fetch-chat-context";
 export type ChatTurn = {
   id: string;
   at: number;
@@ -136,14 +136,7 @@ function decodeChat(v: unknown): SavedChat {
       edition: string(t.edition),
       question: string(t.question),
       text: string(t.text),
-      links: list((v) => {
-        const l = record(v);
-        return {
-          label: string(l.label),
-          href: safeLink(l.href),
-          targetId: l.targetId === undefined ? undefined : string(l.targetId),
-        };
-      })(t.links),
+      links: list(savedLink)(t.links),
       context,
     };
   })(c.turns);
@@ -175,6 +168,21 @@ export async function restoreBackup(file: File) {
   });
 }
 
+export function readChatLink(node: HTMLAnchorElement): ChatLink | undefined {
+  const label = node.textContent?.trim(), href = node.getAttribute("href");
+  if (!label || !href) return;
+  try {
+    return {
+      label, href: safeLink(href), targetId: node.dataset.fetchTarget,
+      result: node.hasAttribute("data-fetch-result")
+        ? resultFlags.filter(flag => node.hasAttribute("data-fetch-" + flag))
+        : undefined,
+    };
+  } catch {
+    return; // Skip unsupported destinations.
+  }
+}
+
 // Keep the reader-visible text and source destinations. Never archive executable markup,
 // the directory's thousands of picker options, or the contents of third-party frames.
 export function captureAnswer(container: HTMLElement) {
@@ -194,15 +202,8 @@ export function captureAnswer(container: HTMLElement) {
     )
       return;
     if (node instanceof HTMLAnchorElement) {
-      const label = node.textContent?.trim(),
-        href = node.getAttribute("href");
-      if (label && href) {
-        try {
-          links.push({ label, href: safeLink(href), targetId: node.dataset.fetchTarget });
-        } catch {
-          /* Skip unsupported links. */
-        }
-      }
+      const link = readChatLink(node);
+      if (link) links.push(link);
     }
     if (node.matches("iframe")) {
       lines.push("\nLive provider display · check for updates to reopen it.\n");

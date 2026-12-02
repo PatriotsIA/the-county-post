@@ -3,6 +3,7 @@ import { acceptsComparisonOffer, asksForLowerFigure, comparisonRank, trendReply,
 import { stateData, populationSource } from "./fetch-state-data";
 import { stateMeasures, type Comparison } from "./fetch-state-comparison";
 import { countyCrimeMeasures, countyCrimeMeasure } from "./county-crime-measures";
+import type { ChatLink } from "./fetch-chat-context";
 import type { AnswerRequest } from "./fetch-content";
 import { findCityReference, isOregonQualifier, type CityArea } from "./fetch-city";
 import { countyJurisdictionNames } from "../data/county-geography";
@@ -93,6 +94,18 @@ export const placeLabel = (place: ComparisonPlace) =>
 export const comparisonPath = (place: ComparisonPlace, measure: Measure) => "fips" in place
   ? "/" + place.state.slug + "/" + place.slug + ("domain" in measure ? "/data/" + measure.domain : "/economic-data")
   : "/" + place.slug;
+export function linkedComparisonResults(places: ComparisonPlace[], measure: Measure, links: ChatLink[]) {
+  const byPath = new Map(places.map(place => [comparisonPath(place, measure), place]));
+  return links.flatMap(link => {
+    // Chats saved before ranking metadata was added still have the data links in display order.
+    const path = link.href.split(/[?#]/, 1)[0];
+    const place = byPath.get(path);
+    if (!place || (!link.result && !/^Open .+(?: data| edition)$/.test(link.label))) return [];
+    byPath.delete(path);
+    return [{ place, link }];
+  });
+}
+
 export type CountyComparison = {
   slots: CountySlot[];
   criteria?: { measure: Measure; direction?: "lower" | "higher" }[];

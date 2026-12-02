@@ -62,6 +62,17 @@ export function safeLink(value: unknown) {
   const parsed = new URL(url);
   return ["https:", "http:"].includes(parsed.protocol) ? url : invalid();
 }
+export const resultFlags = ["available", "loading", "low", "high", "winner", "fastest"] as const;
+export const savedLink = fields({
+  label: string, href: safeLink, targetId: optional(string), result: optional(list(oneOf(resultFlags))),
+});
+export type ChatLink = {
+  label: string;
+  href: string;
+  targetId?: string;
+  result?: (typeof resultFlags[number])[];
+};
+
 const byFips = new Map(counties.map((c) => [c.fips, c]));
 const byState = new Map(states.map((s) => [s.slug, s]));
 const byMeasure = new Map(countyMeasures.map((m) => [m.key, m]));
@@ -172,8 +183,18 @@ function viewFrom(v: unknown): FetchView {
         })(r.query),
       };
     case "compareCounties":
-      return { mode: r.mode, topic: optional(oneOf(figureTopics))(r.topic), annualRent: optional(bool)(r.annualRent), query: countyQuery(r.query),
-        choices: optional(fields({ reason: oneOf(["name", "tie"] as const), places: nonempty(v => byFips.get(string(v)) ?? state(v)) }))(r.choices) };
+      return {
+        mode: r.mode,
+        query: countyQuery(r.query),
+        topic: optional(oneOf(figureTopics))(r.topic),
+        annualRent: optional(bool)(r.annualRent),
+        retryRanking: optional(oneOf(["low", "high", "winner", "fastest"] as const))(r.retryRanking),
+        choices: optional(fields({
+          reason: oneOf(["name", "tie"] as const),
+          places: nonempty(v => byFips.get(string(v)) ?? state(v)),
+          savedLinks: optional(list(savedLink)),
+        }))(r.choices),
+      };
     case "place":
       return {
         mode: r.mode,

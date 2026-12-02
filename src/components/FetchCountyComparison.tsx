@@ -100,10 +100,12 @@ function CountyFigures({
   reportCommonYear,
   annualRent,
   showAnnualRent,
+  retryRanking,
 }: {
   topic?: FigureTopic;
   annualRent?: boolean;
   showAnnualRent: () => void;
+  retryRanking?: () => void;
   reportCommonYear: (query: CountyComparison, year?: string) => void;
   places: ComparisonPlace[];
   measure: Measure;
@@ -216,6 +218,7 @@ function CountyFigures({
         ? (trend ? "Changes sorted" : "Sorted") + (query.sort === "low" ? " from lowest to highest." : " from highest to lowest.")
         : "A full ordering needs comparable figures for every selected place."}</p>}
       {canOrder && <div className="fetch-actions">
+        {retryRanking && <button onClick={retryRanking}>Use updated ranking</button>}
         {comparable && !annualRent && rows.length === 2 && measure.key === "median-gross-rent" && <button onClick={showAnnualRent}>Show yearly rent difference</button>}
         <button aria-pressed={query.sort === "low"} onClick={() => setOrder("low")}>{trend ? "Lowest change first" : "Lowest first"}</button>
         <button aria-pressed={query.sort === "high"} onClick={() => setOrder("high")}>{trend ? "Highest change first" : "Highest first"}</button>
@@ -315,6 +318,7 @@ export function FetchCountyComparison({
   reportCommonYear,
   annualRent,
   showAnnualRent,
+  retryRanking,
   update,
   onNavigate,
   finish,
@@ -325,6 +329,7 @@ export function FetchCountyComparison({
   topic?: FigureTopic;
   annualRent?: boolean;
   showAnnualRent: () => void;
+  retryRanking?: () => void;
   reportCommonYear: (query: CountyComparison, year?: string) => void;
   update: (q: CountyComparison) => void;
   onNavigate: () => void;
@@ -365,6 +370,7 @@ export function FetchCountyComparison({
       <h3>{mixed ? "Compare states and counties" : "Compare counties"}</h3>
       {query.guidance && <p>{query.guidance}</p>}
       {choices && <div role="group" aria-label="Choose a comparison result">
+        {choices.savedLinks && <p>These choices come from your saved comparison.</p>}
         <p>{choices.reason === "tie" ? "These places tie." : "That name matches several results."} {choices.places.map(label).join(", ")}.</p>
         <p>Choose a place below, or reply with its name, state or number.</p>
         <div className="fetch-actions">{choices.places.map((place, index) =>
@@ -420,12 +426,13 @@ export function FetchCountyComparison({
           )}
         </div>
       )}
-      {!query.criteria && query.measure && places.length > 0 && (
+      {!choices?.savedLinks && !query.criteria && query.measure && places.length > 0 && (
         <CountyFigures
           key={query.measure.key}
           topic={topic}
           annualRent={annualRent}
           showAnnualRent={showAnnualRent}
+          retryRanking={retryRanking}
           reportCommonYear={reportCommonYear}
           places={places}
           measure={query.measure}
