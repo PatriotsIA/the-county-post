@@ -50,6 +50,8 @@ function summary(text: string) {
   return `${cut.slice(0, cut.lastIndexOf(' ') > 400 ? cut.lastIndexOf(' ') : 600).replace(/[,;:.\s]+$/, '')}…`;
 }
 function plain(s: string) { return s.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim(); }
+export class NoRecentStoriesError extends Error { override name = 'NoRecentStoriesError'; }
+export class FeedUnavailableError extends Error { override name = 'FeedUnavailableError'; }
 async function json(path: string) {
   const base = process.env.NEWS_API_URL || 'https://d2vo13idhuovzg.cloudfront.net';
   const response = await fetch(`${base.replace(/\/$/, '')}${path}`, { signal: AbortSignal.timeout(45000), headers: { Origin: SITE } });
@@ -59,9 +61,18 @@ async function json(path: string) {
 export async function buildDigest(e: Edition, now = new Date()): Promise<Digest> {
   const scope = e.level === 'national' ? 'national' : e.level === 'state' ? `states/${e.state}` : `counties/${e.state}/${e.county}`;
   const seen = new Set<string>();
-  const results = await Promise.allSettled(TOPICS.map(([topic]) => json(`/v1/feeds/${scope}/${topic}?limit=30`)));
+  const results = await Promise.allSettled(TOPICS.map(async ([topic]) => {
+    const feed = await json(`/v1/feeds/${scope}/${topic}?limit=30`);
+    if (!Array.isArray(feed?.items)) throw new FeedUnavailableError('Malformed news feed');
+    return feed;
+  }));
   const sections = TOPICS.map(([topic, title], i) => ({ title, topic, url: sectionUrl(e, topic), stories: recentStories(results[i].status === 'fulfilled' ? (results[i] as PromiseFulfilledResult<{ items?: unknown[] }>).value.items || [] : [], topic, e, now, seen) }));
-  if (!sections.some(s => s.stories.length)) throw new Error('No recent dated stories available; defer this edition instead of emailing an empty digest.');
+  if (!sections.some(s => s.stories.length)) {
+    if (results.some(result => result.status === 'rejected' || result.value.meta?.stale === true)) {
+      throw new FeedUnavailableError('No eligible stories and at least one feed was unavailable or stale');
+    }
+    throw new NoRecentStoriesError('No recent dated stories available; defer this edition instead of emailing an empty digest.');
+  }
   const forecasts = await Promise.all(weatherCounties(e).map(async county => {
     const forecast: Forecast = { label: `${county.displayName}, ${county.state.abbr}`, url: `${SITE}/${county.state.slug}/${county.slug}/weather`, periods: [] };
     try {

@@ -28,7 +28,7 @@ export async function snapshot(sub: Subscriber, date: string, beforeMorning = fa
   const lease = `BUILD#${key}`;
   try {
     await db.send(new UpdateCommand({ TableName: table(), Key: { pk: lease }, UpdateExpression: 'SET expires = :until', ConditionExpression: 'attribute_not_exists(pk) OR expires < :now', ExpressionAttributeValues: { ':until': seconds() + 360, ':now': seconds() } }));
-  } catch (error) { if (conditional(error)) throw new Error('Edition is being prepared; retry later.'); throw error; }
+  } catch (error) { if (conditional(error)) throw Object.assign(new Error('Edition is being prepared; retry later.'), { name: 'EditionBuildBusy' }); throw error; }
   try {
     const existing = await read();
     if (existing) return existing;
