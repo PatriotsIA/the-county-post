@@ -108,6 +108,7 @@ export function linkedComparisonResults(places: ComparisonPlace[], measure: Meas
 
 export type CountyComparison = {
   slots: CountySlot[];
+  totalGDP?: boolean;
   criteria?: { measure: Measure; direction?: "lower" | "higher" }[];
   measure?: Measure;
   year?: string;
@@ -450,7 +451,14 @@ export function regionalCountyComparison(text: string, members: CountySite[]) {
     return included?.length ? { ...slot, candidates: included } : slot;
   });
   const query = countyComparisonQuestion("Compare counties by " + question, undefined, undefined, edition);
-  if (query) return { ...query, slots: uniqueSlots(scoped) };
+  if (query) return { ...query, totalGDP: asksForGDPTotal(question) && !query.criteria && !query.trend, slots: uniqueSlots(scoped) };
+}
+
+export function asksForGDPTotal(text: string) {
+  if (!/\b(?:gdp|gross domestic product)\b/i.test(text) || asksForGDPPerPerson(text) ||
+      /\b(?:rank|highest|lowest|higher|lower|largest|smallest|by county|each county|difference|versus|vs|growth|change)\b/i.test(text)) return false;
+  return /\b(?:combined|together|altogether|sum|added together)\b/i.test(text) ||
+    /\btotal\b/i.test(text) && !asksComparison.test(text);
 }
 
 export function countyComparisonQuestion(
@@ -472,6 +480,16 @@ export function countyComparisonQuestion(
   }
   if (prior?.alternative && /^no(?:[, ]+(?:thanks|thank you))?[.!?]*$/i.test(text.trim())) {
     return { ...prior, alternative: undefined, guidance: "I kept your places. Which measure would you like to compare instead?" };
+  }
+  const totalGDP = asksForGDPTotal(text);
+  const reply = text.trim().replace(/[.!?]+$/, "").replace(/^(?:and |please )/i, "");
+  const replyYear = / (?:in|for) ((?:19|20)\d{2})$/i.exec(reply);
+  const operation = replyYear ? reply.slice(0, replyYear.index) : reply;
+  const totalReply = /^add (?:those|these|them|the figures)(?: all)? (?:together|up)$/i.test(operation) ||
+    /^(?:(?:what(?:['’]s| is| was)|show(?: me)?) )?(?:their |the )?(?:combined (?:real )?gdp|total(?: (?:real )?gdp)?)(?: (?:of|for) (?:them|those counties|these counties))?$/i.test(operation);
+  if (prior && totalReply && ["gdp", "real-gdp"].includes(prior.measure?.key || "") && !prior.criteria) {
+    const measure = /real gdp/i.test(text) ? countyMeasures.find(m => m.key === "real-gdp") : prior.measure;
+    return { ...prior, measure, totalGDP: true, trend: undefined, year: replyYear?.[1] || prior.year, guidance: undefined };
   }
   const region = home?.state || edition;
   const correction = placeCorrection(text);
@@ -596,10 +614,12 @@ export function countyComparisonQuestion(
   }
   const hasCounty = countyJurisdictionWord.test(text) || (text.match(cityJurisdictions)?.length || 0) >= 2;
   const shorthand = (!!alternative || requested.length > 0) && (asksRelative.test(text) || /\ball in\b/i.test(text));
+  const totalPlaces = totalGDP && /\b(?:gdp|gross domestic product)\s+(?:of|for|in|across)\s+(.+)$/i.exec(text);
+  const listText = totalPlaces ? totalPlaces[1].replace(/\s+(?:in|for) (?:19|20)\d{2}[?!. ]*$/i, "") : text;
   const potentialList =
-    (hasCounty || asksComparison.test(text) || shorthand) &&
+    (hasCounty || totalGDP || asksComparison.test(text) || shorthand) &&
     (asksComparison.test(text) || requested.length || asksRelative.test(text))
-      ? listSlots(text, home, region)
+      ? listSlots(listText, home, region)
       : [];
   // A single county with two economic reporting years is a time comparison.
   if (!carried && years.length >= 2 && requested.some(m => "series" in m) && potentialList.length === 1 && potentialList[0].county &&
@@ -608,6 +628,7 @@ export function countyComparisonQuestion(
     potentialList.length >= 2 && potentialList.every((s) => s.county || s.statewide || s.candidates?.length);
   const isNew = !followTrend && (
     !!carried ||
+    (totalGDP && potentialList.length >= 2) ||
     sameArea ||
     (namedList &&
       (asksComparison.test(text) ||
@@ -749,6 +770,9 @@ export function countyComparisonQuestion(
     base.measure = undefined;
     base.guidance ||= "Choose one measure for a comparison across years.";
   }
+  if (totalGDP) base.totalGDP = true;
+  else if (rank || asksRelative.test(text) || asksComparison.test(text) && !added) base.totalGDP = undefined;
+  if (base.criteria || base.trend || !["gdp", "real-gdp"].includes(base.measure?.key || "")) base.totalGDP = undefined;
   return base;
 }
 
@@ -757,6 +781,7 @@ export type CountyFigure = {
   period?: string;
   value?: number;
   basis?: string;
+  countyGDP?: boolean;
   note?: string;
   source?: string;
   url?: string;
@@ -797,6 +822,10 @@ export async function countySeries(
         const kind = metric.valueKind === "percent" ? "percent" : "currency";
         const value = point.value * (metric.valueKind === "currency-thousands" ? 1000 : 1);
         return {
+          countyGDP: metric.seriesId === "GDPALL" + county.fips && metric.frequency === "Annual" &&
+            /^\d{4}-01-01$/.test(point.date) && metric.source === "U.S. Bureau of Economic Analysis" &&
+            ((metric.units === "Thousands of U.S. Dollars" && metric.valueKind === "currency-thousands") ||
+             (metric.units === "U.S. Dollars" && metric.valueKind === "currency")),
           text: formatAtlasValue(value, kind),
           value,
           kind,

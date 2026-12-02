@@ -41,7 +41,7 @@ import { FetchAnswer, ResultLinks, type AnswerRequest } from "./FetchAnswer";
 import { tourLessons, tourTitles, type TourGuide } from "../data/fetch-lessons";
 import { atlasTopic, publishedMeasureQuestion } from "../lib/fetch-atlas-topics";
 import { comparisonQuestion, explicitStateList, type Comparison } from "../lib/fetch-state-comparison";
-import { addCountiesToStateComparison, countyComparisonQuestion, countyJurisdictionWord, countyMeasures, regionalCountyComparison, linkedComparisonResults, placeLabel, type CountyComparison } from "../lib/fetch-county-comparison";
+import { asksForGDPTotal, addCountiesToStateComparison, countyComparisonQuestion, countyJurisdictionWord, countyMeasures, regionalCountyComparison, linkedComparisonResults, placeLabel, type CountyComparison } from "../lib/fetch-county-comparison";
 import { FetchCountyComparison } from "./FetchCountyComparison";
 import { FetchStateComparison } from "./FetchStateComparison";
 import { fetchRegions, findFetchRegions, regionsInState, type FetchRegion } from "../lib/fetch-regions";
@@ -877,17 +877,23 @@ export default function FetchGuide({
           return;
         }
       }
+      const plainGDP = /^(?:(?:what(?: is| was| s)?|show(?: me)?) )?(?:the )?(?:real |nominal )?(?:gdp|gross domestic product)(?: (?:of|in|for|the|region|area|(?:19|20)\d{2}))*[?.!]*$/i.test(subject.trim());
+      const totalGDP = asksForGDPTotal(subject) || plainGDP;
+      if (totalGDP && region.missing?.length) notice = "A total needs a GDP record for every part of this boundary. Some areas use different reporting boundaries.";
       const hasMeasure = countyMeasures.some(m => m.pattern.test(subject));
       const rankCounties = /\b(?:compar\w*|rank\w*|highest|lowest|most|least|cheapest|fastest|by county|each county)\b/i.test(subject);
-      if ((compare || (hasMeasure && rankCounties)) && members.length >= 2 && (compare || members.length <= 60) && !region.missing?.length) {
-        const query = countyComparisonQuestion("Compare " + placeLabel(members[0]) + " versus " + placeLabel(members[1]) + " by " + subject);
+      if ((compare || totalGDP || (hasMeasure && rankCounties)) && members.length >= (totalGDP ? 1 : 2) && (compare || members.length <= 60) && !region.missing?.length) {
+        const query = countyComparisonQuestion("Compare " + placeLabel(members[0]) + " versus " + placeLabel(members[1] || members[0]) + " by " + subject);
         if (query) {
+          query.totalGDP = totalGDP && !query.trend && !query.criteria && !!query.measure;
           query.slots = members.map(county => ({county, state: county.state}));
           setView({mode: "compareCounties", query, regionalSource: region.id});
           return;
         }
       }
-      if (hasMeasure && !region.missing?.length)
+      if (totalGDP && members.length > 60 && !region.missing?.length)
+        notice = "Choose a state to narrow the total, or check GDP for all " + members.length.toLocaleString("en-US") + " counties.";
+      else if (hasMeasure && !region.missing?.length)
         notice = members.length > 60 ? "Choose a state or county to narrow the results, or compare all " + members.length.toLocaleString("en-US") + " editions." : "Fetch can show the published figures county by county.";
     }
     setView({mode: "region", ids: [region.id], state: abbr, subject: membership ? "" : subject, notice});
@@ -969,9 +975,10 @@ export default function FetchGuide({
         const name = text.replace(/^(?:open|take me to|show me) /i, "").replace(/[.!?]+$/, "");
         const matches = region.counties.filter(c => (!view.state || c.state.abbr === view.state) && namesCounty(name, c));
         if (matches.length === 1) { openRegionalCounty(matches[0], view.subject); return true; }
-        if (countyMeasures.some(m => m.pattern.test(text)) && !formalCountyReference(text) &&
-            !/\b(?:in|for|versus|vs|between|against)\s+[A-Za-z]/i.test(text)) {
-          showRegion(region, "Compare " + text, view.state);
+        const localSubject = text.replace(/\b(?:for|in|of) (?:these|those|the selected) (?:\w+ )?counties\b/gi, "");
+        if (countyMeasures.some(m => m.pattern.test(text)) && !formalCountyReference(localSubject) &&
+            !/\b(?:in|for|versus|vs|between|against)\s+[A-Za-z]/i.test(localSubject)) {
+          showRegion(region, asksForGDPTotal(text) ? text : "Compare " + text, view.state);
           return true;
         }
       }
@@ -1008,6 +1015,11 @@ export default function FetchGuide({
     if (namedTour) {
       setQuery("");
       startTour(namedTour[1].toLowerCase() === "fetch" ? "fetch" : "site");
+      return;
+    }
+    if (asksForGDPTotal(original) && /\b(?:excluding|except|without|minus|other than|leave out)\b/i.test(original)) {
+      setQuery("");
+      setView({ mode: "message", text: "To exclude a county, ask for the combined GDP of the counties you want included. For example, “Combined GDP of Potter and Randall counties in Texas in 2023?”" });
       return;
     }
     if (regionalQuestion(original)) { setQuery(""); return; }

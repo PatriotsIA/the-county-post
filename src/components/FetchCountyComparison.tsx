@@ -86,6 +86,28 @@ function groupSummary(rows: CountyFigure[], places: ComparisonPlace[], rank?: Co
   return overlaps ? summary + " The leading estimate’s margin of error overlaps another place’s estimate." : summary;
 }
 
+function combinedCountyGDP(places: ComparisonPlace[], rows: (CountyFigure | undefined)[], measure: Measure, complete: boolean) {
+  if (!complete) return { text: "Confirm each county before calculating the combined GDP." };
+  if (measure.key === "real-gdp") return { text: "A combined real GDP figure needs a regional estimate. Chained-dollar county figures cannot be added reliably." };
+  if (places.some(p => !("fips" in p))) return { text: "Choose county records for the total. State totals can overlap the selected counties." };
+  const problems = rows.flatMap((row, i) => {
+    if (!row || row.value === undefined) return [label(places[i]) + " — " + (row?.text || "Awaiting data.")];
+    if (!row.countyGDP || !row.basis || !Number.isFinite(row.value))
+      return [label(places[i]) + " — the annual county series or its dollar units could not be verified."];
+    return [];
+  });
+  if (problems.length) return { text: "Combined GDP is unavailable. " + problems.join(" ") };
+  const periods = [...new Set(rows.map(row => row?.period))];
+  if (periods.length > 1) {
+    const details = periods.map(year => year + " — " + places.filter((_, i) => rows[i]?.period === year).map(label).join(", "));
+    return { text: "Combined GDP needs one reporting year. " + details.join(". ") + "." };
+  }
+  const value = rows.reduce((sum, row) => sum + row!.value!, 0);
+  return { value, text: "Combined GDP for " + places.length + (places.length === 1 ? " county" : " counties") +
+    " in " + rows[0]!.period + " was " + value.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }) +
+    " in current dollars. Fetch added the published county figures below." };
+}
+
 function CountyFigures({
   places,
   measure,
@@ -149,10 +171,12 @@ function CountyFigures({
   );
   const ready = series.every(s => s !== undefined);
   const failed = series.some((s) => s === null);
+  const total = query.totalGDP && !trend && ready && ["gdp", "real-gdp"].includes(measure.key)
+    ? combinedCountyGDP(places, rows, measure, complete) : undefined;
   const outcome = trend?.outcome ?? (series.every((s) => s === null)
     ? "unavailable"
     : rows.every((r) => r?.value !== undefined)
-      ? "answer"
+      ? (total && total.value === undefined ? "partial" : "answer")
       : !failed && rows.every((r) => r?.value === undefined)
         ? "empty"
         : "partial");
@@ -162,7 +186,7 @@ function CountyFigures({
   const years = [...new Set([...(year ? [year] : []), ...series.flatMap((s) => s?.years || [])])]
     .sort()
     .reverse();
-  const summary = !trend && rows.every(r => r !== undefined) && complete && places.length >= 2 && groupSummary(rows, places, query.rank);
+  const summary = !total && !trend && rows.every(r => r !== undefined) && complete && places.length >= 2 && groupSummary(rows, places, query.rank);
   const comparableYear = !query.trend && complete && places.length >= 2 && series.every(s => s != null) &&
     rows.some(row => !row?.basis || row.basis !== rows[0]?.basis)
     ? matchingYears(series).at(-1) : undefined;
@@ -230,6 +254,7 @@ function CountyFigures({
           </button>
         </>
       )}
+      {total && <p>{total.text}</p>}
       {percentAnswer && <p>{percentAnswer}</p>}
       {!query.trend && summary && <p>{summary}</p>}
       {annualRent && ready && (comparable && rows.length === 2 && measure.key === "median-gross-rent" ? (
@@ -386,7 +411,7 @@ export function FetchCountyComparison({
     update({ ...query, slots: query.slots.map((s, index) => (i === index ? slot : s)) });
   }
   function chooseMeasure(measure?: Measure) {
-    update({ ...query, measure, criteria: undefined, alternative: undefined, guidance: undefined });
+    update({ ...query, measure, totalGDP: query.totalGDP && ["gdp", "real-gdp"].includes(measure?.key || ""), criteria: undefined, alternative: undefined, guidance: undefined });
   }
   return (
     <section className="fetch-answer fetch-comparison">
@@ -449,6 +474,8 @@ export function FetchCountyComparison({
           )}
         </div>
       )}
+      {!choices && query.measure?.key === "gdp" && !query.totalGDP && !query.criteria && !query.trend && !unresolved && !mixed && places.length >= 2 &&
+        <button onClick={() => update({ ...query, totalGDP: true })}>Show combined GDP</button>}
       {!choices?.savedLinks && !query.criteria && query.measure && places.length > 0 && (
         <CountyFigures
           key={query.measure.key}
