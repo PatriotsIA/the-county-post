@@ -119,6 +119,7 @@ const story = fields({
 const action = oneOf(["detail", "publisher", "date", "open", "related"] as const);
 const rank = optional(oneOf(["low", "high"] as const));
 const countyQuery = fields({
+  totalGDP: optional(bool),
   slots: list(
     fields({
       county: optional(county),

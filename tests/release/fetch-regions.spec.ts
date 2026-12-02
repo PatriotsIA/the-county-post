@@ -126,3 +126,66 @@ test("short replies narrow the metro and complete a county's reverse region look
   await expect(d.getByRole("heading", {name:"Regions containing Washington County, OR"})).toBeVisible();
   await expect(d.getByRole("button", {name:/Portland-Vancouver-Hillsboro/})).toBeVisible();
 });
+
+test("regional GDP uses all county observations for one year and preserves the operation on follow-ups", async ({ page }) => {
+  const counties: Record<string, [string, number]> = {
+    cameron: ["48061", 1234], hidalgo: ["48215", 2345], starr: ["48427", 3456], willacy: ["48489", 4567],
+  };
+  await page.route("**/v1/counties/*/*/economic-data", route => {
+    const slug = new URL(route.request().url()).pathname.split("/")[4];
+    const [fips, value] = counties[slug];
+    const latestYear = slug === "willacy" ? 2023 : 2024;
+    const metric = { key: "gross-domestic-product", source: "U.S. Bureau of Economic Analysis", seriesId: "GDPALL" + fips,
+      seriesUrl: "https://fred.stlouisfed.org/series/GDPALL" + fips, units: "Thousands of U.S. Dollars", frequency: "Annual",
+      valueKind: "currency-thousands", latest: { date: latestYear + "-01-01", value },
+      observations: [{date: "2023-01-01", value}, {date: "2022-01-01", value: 0}] };
+    return route.fulfill({ json: {county: {fips}, metrics: [metric]} });
+  });
+  await page.goto("/ohio");
+  await page.getByRole("button", {name:"Ask Fetch", exact:true}).click();
+  const d = page.getByRole("dialog");
+  async function ask(q: string) { const input = d.getByRole("textbox", {name:"Ask Fetch a question"}); await input.fill(q); await input.press("Enter"); }
+  const answer = d.getByText(/^Combined GDP for/);
+  await ask("What was the GDP of the Rio Grande Valley in 2023?");
+  await expect(answer).toContainText("4 counties in 2023 was $11,602,000");
+  await ask("What about 2022?");
+  await expect(answer).toContainText("4 counties in 2022 was $0");
+  await ask("What was the total GDP of the Rio Grande Valley?");
+  await expect(d.getByText(/^Combined GDP needs one reporting year/)).toContainText("2023 — Willacy County, TX");
+  await d.getByRole("button", {name: "Compare all places in 2023"}).click();
+  await expect(answer).toContainText("$11,602,000");
+  await ask("What about 2024?");
+  await expect(d.getByText(/^Combined GDP is unavailable/)).toContainText("Willacy County, TX");
+  await expect(answer).toHaveCount(0);
+  await ask("What is the combined GDP of Fictionville, Cameron and Starr counties in Texas in 2023?");
+  await expect(d.getByText(/Which place did you mean by “Fictionville”/)).toBeVisible();
+  await expect(answer).toHaveCount(0);
+  await ask("What's the total GDP of the Rio Grande Valley excluding Cameron?");
+  await expect(d.getByText(/To exclude a county/)).toBeVisible();
+  await ask("Which counties are in the Rio Grande Valley?");
+  await ask("Show the combined GDP for those four counties in 2023");
+  await expect(answer).toContainText("4 counties in 2023 was $11,602,000");
+  await ask("Which has the highest total GDP, Cameron or Starr counties in Texas in 2023?");
+  await expect(answer).toHaveCount(0);
+  await d.getByRole("button", {name:"Show combined GDP"}).click();
+  await expect(answer).toContainText("2 counties in 2023 was $4,690,000");
+  await ask("What was the combined real GDP of the Rio Grande Valley in 2023?");
+  await expect(d.getByText(/Chained-dollar county figures/)).toBeVisible();
+});
+
+test("a county record with another series ID prevents a partial regional total", async ({page}) => {
+  const fipsBySlug: Record<string, string> = {beaver:"40007", cimarron:"40025", texas:"40139"};
+  await page.route("**/v1/counties/*/*/economic-data", route => {
+    const slug = new URL(route.request().url()).pathname.split("/")[4];
+    const fips = fipsBySlug[slug];
+    return route.fulfill({json:{county:{fips},metrics:[{key:"gross-domestic-product",source:"U.S. Bureau of Economic Analysis",
+      units:"U.S. Dollars",frequency:"Annual",valueKind:"currency", seriesId:"GDPALL" + (slug === "texas" ? "40007" : fips),
+      latest:{date:"2023-01-01", value:100}, observations:[]}]}});
+  });
+  await page.goto("/");
+  await page.getByRole("button",{name:"Ask Fetch",exact:true}).click();
+  const d=page.getByRole("dialog"), input=d.getByRole("textbox",{name:"Ask Fetch a question"});
+  await input.fill("What was the combined GDP of the Oklahoma Panhandle in 2023?");await input.press("Enter");
+  await expect(d.getByText(/^Combined GDP is unavailable/)).toContainText("Texas County, OK");
+  await expect(d.getByText(/^Combined GDP for/)).toHaveCount(0);
+});
