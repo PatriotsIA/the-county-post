@@ -14,17 +14,17 @@ test("regional membership, source boundaries and ranked county figures work from
   await ask("Which counties make up the Texas Panhandle?");
   await expect(d.getByText(/26 county editions/)).toBeVisible();
   await expect(d.getByRole("link",{name:"Panhandle Regional Planning Commission"})).toHaveAttribute("href", /theprpc/);
-  await expect(d.getByRole("button",{name:"Potter County, TX"})).toBeVisible();
-  await expect(d.getByRole("button",{name:"Lubbock County, TX"})).toHaveCount(0);
+  await expect(d.getByRole("link",{name:"Potter County, TX"})).toBeVisible();
+  await expect(d.getByRole("link",{name:"Lubbock County, TX"})).toHaveCount(0);
   await ask("Is Lubbock County in the Texas Panhandle?");
   await expect(d.getByText(/Lubbock County, TX falls outside/)).toBeVisible();
   await ask("Which counties are in the South Texas region?");
   await expect(d.getByText(/28 county editions/)).toBeVisible();
-  await expect(d.getByRole("button",{name:"Hidalgo County, TX"})).toBeVisible();
+  await expect(d.getByRole("link",{name:"Hidalgo County, TX"})).toBeVisible();
   await ask("Is the Rio Grande Valley part of South Texas?");
   await expect(d.getByText("All 4 county editions in Rio Grande Valley are also in South Texas.")).toBeVisible();
   await d.getByRole("button",{name:"In both regions (4)"}).click();
-  await expect(d.getByRole("button",{name:"Starr County, TX"})).toBeVisible();
+  await expect(d.getByRole("link",{name:"Starr County, TX"})).toBeVisible();
   await ask("Compare the median rent of South Texas and the Texas Panhandle");
   await expect(d.getByText(/Averaging the county medians/)).toBeVisible();
   await expect(d.getByRole("button", {name: "See county figures for Texas Panhandle"})).toBeVisible();
@@ -46,18 +46,18 @@ test("national regions narrow by state and preserve cross-state metros and Conne
   await ask("What counties are in the Portland metro area?");
   await expect(d.getByRole("button",{name:/Portland-South Portland, ME/})).toBeVisible();
   await ask("Oregon");
-  await expect(d.getByRole("button",{name:"Clark County, WA"})).toBeVisible();
+  await expect(d.getByRole("link",{name:"Clark County, WA"})).toBeVisible();
   await ask("What counties are in the Hartford metro area?");
   await expect(d.getByText(/Capitol Planning Region/)).toBeVisible();
-  await expect(d.getByRole("button",{name:"Hartford County, CT"})).toHaveCount(0);
+  await expect(d.getByRole("link",{name:"Hartford County, CT"})).toHaveCount(0);
   await ask("Which counties in Appalachia are in Maryland?");
   await expect(d.getByText(/431 county editions/)).toBeVisible();
-  await expect(d.getByRole("button",{name:"Garrett County, MD"})).toBeVisible();
-  await expect(d.getByRole("button",{name:"Wise County, VA"})).toHaveCount(0);
+  await expect(d.getByRole("link",{name:"Garrett County, MD"})).toBeVisible();
+  await expect(d.getByRole("link",{name:"Wise County, VA"})).toHaveCount(0);
   await ask("What counties are in New England?");
   await ask("Vermont");
   await expect(d.getByText("14 county editions in VT.")).toBeVisible();
-  await d.getByRole("button",{name:"Addison County, VT"}).click();
+  await d.getByRole("link",{name:"Addison County, VT"}).click();
   await expect(page).toHaveURL(/\/vermont\/addison$/);
 });
 
@@ -67,6 +67,7 @@ test("an edition can find its overlapping definitions, and a town keeps its weat
   const d=page.getByRole("dialog");
   const input=d.getByRole("textbox",{name:"Ask Fetch a question"});
   await input.fill("Which regions is Potter County, Texas in?");await input.press("Enter");
+  await d.getByText(/Browse \d+ matching places/).click();
   await expect(d.getByRole("button",{name:"Texas Panhandle",exact:true})).toBeVisible();
   await expect(d.getByRole("button",{name:"Texas High Plains",exact:true})).toBeVisible();
   await input.fill("Weather in Panhandle, Texas?");await input.press("Enter");
@@ -117,13 +118,13 @@ test("short replies narrow the metro and complete a county's reverse region look
   async function ask(q: string) { await input.fill(q); await input.press("Enter"); }
   await ask("Which counties are in the Seattle metro area?");
   await ask("Just King and Pierce counties, please");
-  await expect(d.getByText(/King County, WA and Pierce County, WA.*What would you like to compare/)).toBeVisible();
+  await expect(d.getByRole("region", {name:"Comparison overview"})).toContainText("Pierce County, WA");
   await expect(d.getByRole("combobox")).toHaveCount(0);
   await ask("What regions is Washington County in?");
-  await expect(d.getByRole("button", {name:"Washington County, OR"})).toBeVisible();
+  await expect(d.getByRole("heading", {name:/Which state is Washington County/})).toBeVisible();
   await ask("The one in Oregon");
   await expect(d.getByRole("heading", {name:"Regions containing Washington County, OR"})).toBeVisible();
-  await expect(d.getByRole("button", {name:/Portland-Vancouver-Hillsboro/})).toBeVisible();
+  await expect(d.getByText(/Portland-Vancouver-Hillsboro/).first()).toBeVisible();
 });
 
 test("regional GDP uses all county observations for one year and preserves the operation on follow-ups", async ({ page }) => {
@@ -231,7 +232,7 @@ test("regional statistics answer directly and keep the boundary for typed follow
   await expect(answer).toContainText("2020 through 2025");
   await expect(answer).not.toContainText("residents");
   await ask("Which counties are included?");
-  await expect(dialog.getByRole("button", { name: "Potter County, TX" })).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Potter County, TX" })).toBeVisible();
   await ask("Give me a regional overview of New England");
   await expect(answer).toContainText("GDP, 2025");
   await ask("Vermont");
@@ -265,5 +266,48 @@ test("a saved regional answer keeps its year and a missing GDP never becomes a p
   await expect(answer).toContainText("residents");
   await expect(answer).toContainText("BEA does not publish a separate GDP figure");
   await expect(answer).not.toContainText("$");
+  await expect(dialog.getByRole("combobox")).toHaveCount(0);
+});
+
+test("state and county statistics answer directly across editions and keep typed clarifications", async ({page}) => {
+  await page.goto("/");
+  await page.getByRole("button", {name:"Ask Fetch",exact:true}).click();
+  const d = page.getByRole("dialog");
+  const input = d.getByRole("textbox", {name:"Ask Fetch a question"});
+  const answer = d.getByRole("region", {name:"Edition statistics"});
+  async function ask(q:string) { await input.fill(q); await input.press("Enter"); }
+  await ask("Tell me stats about Vermont");
+  await expect(answer).toContainText("644,663 residents");
+  await ask("What about 2023?");
+  await expect(answer).toContainText("GDP, 2023");
+  await ask("Stats for Potter County");
+  await expect(d.getByText(/Which state is Potter County in/)).toBeVisible();
+  await expect(d.getByRole("combobox")).toHaveCount(0);
+  await ask("Pennsylvania");
+  await expect(answer).toContainText("Potter County, PA");
+  await expect(answer).toContainText("residents");
+  await ask("Stats about Hartford County in Connecticut");
+  await expect(answer).toContainText("899,498 residents on April 1");
+  await ask("Compare Vermont and Texas");
+  await expect(d.getByRole("region", {name:"Comparison overview"})).toContainText("644,663 residents");
+  await expect(d.getByRole("combobox")).toHaveCount(0);
+  await ask("Compare Potter County, TX and Randall County, TX");
+  await expect(d.getByRole("region", {name:"Comparison overview"})).toContainText("Randall County, TX");
+  await expect(d.getByRole("combobox")).toHaveCount(0);
+  await ask("Which counties make up the Texas Panhandle?");
+  await ask("What was the GDP of California in 2024?");
+  await expect(answer).toContainText("California");
+  await expect(answer).toContainText("GDP, 2024");
+});
+
+test("a statistics request for named regions answers each region and keeps their year", async ({page}) => {
+  await page.goto("/");
+  await page.getByRole("button", {name:"Ask Fetch",exact:true}).click();
+  const dialog = page.getByRole("dialog"), input = dialog.getByRole("textbox", {name:"Ask Fetch a question"});
+  await input.fill("Compare stats for the Texas Panhandle, South Texas and the Rio Grande Valley"); await input.press("Enter");
+  const list = dialog.getByRole("region", {name:"Regional comparison"});
+  await expect(list.getByRole("heading")).toHaveText(["Texas Panhandle", "South Texas", "Rio Grande Valley"]);
+  await input.fill("What about 2023?"); await input.press("Enter");
+  await expect(list.getByText("GDP, 2023", {exact:true})).toHaveCount(3);
   await expect(dialog.getByRole("combobox")).toHaveCount(0);
 });

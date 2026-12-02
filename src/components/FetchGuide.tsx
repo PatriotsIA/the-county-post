@@ -1,6 +1,6 @@
 import { asksAboutRecord, asksForCause, requestedFigureHelp, type FigureTopic } from "../lib/fetch-figure-help";
 import { FetchFigureHelp } from "./FetchFigureHelp";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { counties, getCounty, getCountiesForState, type CountySite } from "../data/counties";
 import { getStateBySlug, states, type StateSite } from "../data/states";
@@ -45,6 +45,7 @@ import { asksForGDPTotal, addCountiesToStateComparison, countyComparisonQuestion
 import { FetchCountyComparison } from "./FetchCountyComparison";
 import { FetchStateComparison } from "./FetchStateComparison";
 import { fetchRegions, findFetchRegions, regionOverviewRequest, regionMembershipRequest, regionsInState, type FetchRegion } from "../lib/fetch-regions";
+import { editionStatisticsQuestion, overviewPlaces, type EditionStatistics } from "../lib/fetch-edition-statistics";
 import { FetchRegionStatistics } from "./FetchRegionStatistics";
 import { FetchRegionDirectory, FetchRegionOverlap } from "./FetchRegionDirectory";
 import { FetchDirectory } from "./FetchDirectory";
@@ -57,6 +58,10 @@ import { guideTo, pendingArrival } from "../lib/fetch-navigation";
 import { FetchChatHistory, FetchSavedTurn, FetchTranscript } from "./FetchChatHistory";
 import { captureAnswer, readChatLink, chatId, DeletedChatError, getChat, recentChats, saveTurn, type ChatSummary, type SavedChat, type ChatTurn } from "../lib/fetch-chats";
 import { packContext, resultFlags, unpackContext, type HistoryFilters } from "../lib/fetch-chat-context";
+
+function PlaceOptions({count, children}: {count: number; children: ReactNode}) {
+  return count > 5 ? <details className="fetch-comparison-editor"><summary>Browse {count} matching places</summary>{children}</details> : <>{children}</>;
+}
 
 type NavLink = { targetId?: string; label: string; to: string; external?: boolean };
 export type FetchGuideProps = {
@@ -93,6 +98,7 @@ export type FetchView =
   | { mode: "area"; area: CityArea; task: DeskTask; rows: DeskResult[]; storyChoices?: { action: StoryAction; entries: StoryEntry[] } }
   | { mode: "cityLocations"; choices: CityArea[][]; query: CountyComparison }
   | { mode: "cityCrime"; choices: CityArea[][]; question: string }
+  | ({mode: "editionStatistics"} & EditionStatistics)
   | { mode: "regionCounty"; matches: CountySite[]; prompt: string }
   | { mode: "regionOverlap"; left: string; right: string; subject: string }
   | { mode: "region"; ids: string[]; subject: string; state?: string; notice?: string; statistics?: boolean; year?: string }
@@ -893,10 +899,10 @@ export default function FetchGuide({
       }
       if (totalGDP && region.missing?.length) notice = "A total needs a GDP record for every part of this boundary. Some areas use different reporting boundaries.";
       const hasMeasure = countyMeasures.some(m => m.pattern.test(subject));
-      const rankCounties = /\b(?:compar\w*|rank\w*|highest|lowest|most|least|cheapest|fastest|by county|each county)\b/i.test(subject);
-      if ((compare || totalGDP || (hasMeasure && rankCounties)) && members.length >= (totalGDP ? 1 : 2) && (compare || members.length <= 60) && !region.missing?.length) {
+      if ((compare || totalGDP || hasMeasure) && members.length >= (totalGDP ? 1 : 2) && (compare || members.length <= 60) && !region.missing?.length) {
         const query = countyComparisonQuestion("Compare " + placeLabel(members[0]) + " versus " + placeLabel(members[1] || members[0]) + " by " + subject);
         if (query) {
+          if (!totalGDP && hasMeasure && !query.guidance) query.guidance = "These figures are published for each county in " + region.name + ".";
           query.totalGDP = totalGDP && !query.trend && !query.criteria && !!query.measure;
           query.slots = members.map(county => ({county, state: county.state}));
           setView({mode: "compareCounties", query, regionalSource: region.id, topic: asksForCause(subject) ? "cause" : undefined});
@@ -953,6 +959,10 @@ export default function FetchGuide({
         const exactCity = findCityReference(place.text, place.state);
         if (exactCity?.places.some(city => city.name.toLowerCase() === place.name.toLowerCase())) return false;
       }
+      if (match.namedList && regionOverviewRequest(match.subject.replace(/\b(?:compare|between|versus|vs)\b/gi, " "), "comparison")) {
+        setView({mode: "region", ids: match.choices.map(r => r.id), subject: match.subject, statistics: true, year: text.match(/\b(?:19|20)\d{2}\b/)?.[0]});
+        return true;
+      }
       if (match.pair) {
         setView({mode: "regionOverlap", left: match.choices[0].id, right: match.choices[1].id, subject: match.subject});
         return true;
@@ -977,8 +987,12 @@ export default function FetchGuide({
       const replyState = getExactSearchState(text.replace(/^(?:only|just|in) /i, "").replace(/[.!?]+$/, ""));
       if (replyState) {
         const scoped = choices.filter(r => r.counties.some(c => c.state === replyState));
-        if (scoped.length === 1 && view.statistics) { setView({...view, state: replyState.abbr}); return true; }
+        if (scoped.length === 1 && view.statistics) { setView({...view, ids: [scoped[0].id], state: replyState.abbr}); return true; }
         if (scoped.length === 1) { showRegion(scoped[0], view.subject, choices.length === 1 ? replyState.abbr : undefined); return true; }
+      }
+      if (view.statistics && choices.length > 1 && regionOverviewRequest(text, "followup")) {
+        setView({...view, year: text.match(/\b(?:19|20)\d{2}\b/)?.[0] ?? (/latest|current/i.test(text) ? undefined : view.year)});
+        return true;
       }
       if (choices.length === 1) {
         const region = choices[0];
@@ -989,7 +1003,7 @@ export default function FetchGuide({
             showRegion(region, "which counties are included", view.state);
             return true;
           }
-          if (regionOverviewRequest(question, true)) {
+          if (regionOverviewRequest(question, "followup")) {
             setView({...view, year: question.match(/\b(?:19|20)\d{2}\b/)?.[0] ?? (/latest|current/.test(question) ? undefined : view.year)});
             return true;
           }
@@ -1000,7 +1014,7 @@ export default function FetchGuide({
         const matches = region.counties.filter(c => (!view.state || c.state.abbr === view.state) && namesCounty(name, c));
         if (matches.length === 1) { openRegionalCounty(matches[0], view.statistics ? "county data" : view.subject); return true; }
         const localSubject = text.replace(/\b(?:for|in|of) (?:these|those|the selected) (?:\w+ )?counties\b/gi, "");
-        if (countyMeasures.some(m => m.pattern.test(text)) && !formalCountyReference(localSubject) &&
+        if (countyMeasures.some(m => m.pattern.test(text)) && !formalCountyReference(localSubject) && !mentionedState(localSubject) &&
             !/\b(?:in|for|versus|vs|between|against)\s+[A-Za-z]/i.test(localSubject)) {
           showRegion(region, asksForGDPTotal(text) ? text : "Compare " + text, view.state);
           return true;
@@ -1026,7 +1040,10 @@ export default function FetchGuide({
   function ask(text: string) {
     const original = text.trim();
     if (!original) return;
-    const question = normalizeEditionQuestion(original);
+    const list = overviewPlaces(original);
+    const question = normalizeEditionQuestion(list && /\b(?:and|versus|vs)\b|;|,.*,/i.test(list) &&
+      (explicitStateList(list) || countyJurisdictionWord.test(list)) ? "Compare " + list : original);
+    panel.current?.querySelectorAll<HTMLDetailsElement>("details.fetch-comparison-editor[open]").forEach(editor => { editor.open = false; });
     setThinking(false);
     beginTurn();
     setLastQuestion(original);
@@ -1046,7 +1063,29 @@ export default function FetchGuide({
       setView({ mode: "message", text: "To exclude a county, ask for the combined GDP of the counties you want included. For example, “Combined GDP of Potter and Randall counties in Texas in 2023?”" });
       return;
     }
+    if (view.mode === "cityLocations" || view.mode === "cityCrime") {
+      const index = view.choices.findIndex(options => options.length > 1);
+      if (index >= 0) {
+        const reply = question.replace(/^(?:(?:the one )?in |just )/i, "").replace(/[.!?]+$/, "").trim();
+        const replyState = getExactSearchState(reply);
+        const matches = view.choices[index].filter(area => area.counties[0].state === replyState ||
+          area.counties.some(c => namesCounty(reply, c)) || cityLabel(area).toLowerCase() === reply.toLowerCase());
+        if (matches.length) {
+          const choices = view.choices.map((slot, i) => i === index ? matches : slot);
+          if (view.mode === "cityLocations") compareCityLocations(choices, view.query);
+          else setView({...view, choices});
+          setQuery("");
+          return;
+        }
+      }
+    }
     if (regionalQuestion(original)) { setQuery(""); return; }
+    const statistics = editionStatisticsQuestion(original, county, state, view.mode === "editionStatistics" ? view : undefined);
+    if (statistics) {
+      setQuery("");
+      setView({...statistics, mode: "editionStatistics"});
+      return;
+    }
     if (publishedMeasureQuestion(original)) {
       setQuery("");
       selectDesk("data", county || (view.mode === "answer" ? view.lookup.county : undefined), false, original);
@@ -1332,7 +1371,7 @@ export default function FetchGuide({
       setView({ mode: "compareCounties", query: countyComparison, regionalSource: retainedRegion, topic: asksForCause(question) ? "cause" : undefined });
       return;
     }
-    const stateContext = county
+    const stateContext = view.mode === "editionStatistics" && view.state && !view.county ? view.state : county
       ? /\b(?:my|our|this) state\b/i.test(question)
         ? county.state
         : undefined
@@ -1601,7 +1640,7 @@ export default function FetchGuide({
     )
       selected = "catalog";
     const conversationEdition =
-      !place && !pageScope && (view.mode === "answer" || view.mode === "story") ? view.lookup : undefined;
+      !place && !pageScope ? view.mode === "editionStatistics" ? {county: view.county, state: view.county?.state || view.state} : (view.mode === "answer" || view.mode === "story") ? view.lookup : undefined : undefined;
     const contextCounty = conversationEdition
       ? conversationEdition.county
       : pageScope
@@ -1790,18 +1829,26 @@ export default function FetchGuide({
           >
             {lastQuestion && view.mode !== "tour" && <p className="fetch-question">{lastQuestion}</p>}
 
+            {view.mode === "editionStatistics" && (view.county || view.state
+              ? <FetchRegionStatistics edition={(view.county || view.state)!} year={view.year} onNavigate={close} />
+              : <p>{view.matches?.length ? "Which state is " + view.matches[0].displayName + " in? " + view.matches.slice(0, 5).map(c => c.state.name).join(", ") + (view.matches.length > 5 ? " and others." : ".") : "Which state or county would you like statistics for? Type its name, for example “Potter County, Texas.”"}</p>)}
             {view.mode === "regionCounty" && <section>
               <h3>{view.prompt}</h3>
               <p>Type the state or choose the county.</p>
-              <div className="fetch-actions">{view.matches.map(c =>
+              <PlaceOptions count={view.matches.length}><div className="fetch-actions">{view.matches.map(c =>
                 <button key={c.fips} onClick={() => showCountyRegions(c)}>{placeLabel(c)}</button>
-              )}</div>
+              )}</div></PlaceOptions>
             </section>}
             {view.mode === "regionOverlap" && <FetchRegionOverlap key={view.left + "/" + view.right}
               left={fetchRegions.get(view.left)!} right={fetchRegions.get(view.right)!}
               measureLabel={countyMeasures.find(m => m.pattern.test(view.subject))?.label}
               explore={r => showRegion(r, view.subject)} openCounty={c => openRegionalCounty(c, "")} />}
-            {view.mode === "region" && (view.ids.length === 1 ? (() => {
+            {view.mode === "region" && (view.statistics && view.ids.length > 1
+              ? <section aria-label="Regional comparison">{view.ids.map(id =>
+                  <FetchRegionStatistics key={id} region={fetchRegions.get(id)!} year={view.year} listItem />)}
+                  <p>Type a year to update every region, or name one region to explore it.</p>
+                </section>
+              : view.ids.length === 1 ? (() => {
               const region = fetchRegions.get(view.ids[0])!;
               if (view.statistics) return <FetchRegionStatistics region={region} state={view.state} year={view.year} />;
               const n = region.counties.filter(c => !view.state || c.state.abbr === view.state).length;
@@ -1810,10 +1857,12 @@ export default function FetchGuide({
                 onCounty={c => openRegionalCounty(c, view.subject)} onCompare={() => showRegion(region, view.subject, view.state, true)}
                 comparing={n >= 2 && !region.missing?.length}
                 countyTask={!!localIntent(view.subject) && localIntent(view.subject) !== "edition" && !countyMeasures.some(m => m.pattern.test(view.subject))} notice={view.notice} />;
-            })() : <section><h3>{view.notice || "Which region do you mean?"}</h3><div className="fetch-actions">{view.ids.map(id => {
+            })() : <section><h3>{view.notice || "Which region do you mean?"}</h3>
+              {view.ids.length > 5 && <p>{view.ids.slice(0, 8).map(id => fetchRegions.get(id)!.name).join(" · ")}{view.ids.length > 8 ? " …" : ""}. Type a region name to explore it.</p>}
+              <PlaceOptions count={view.ids.length}><div className="fetch-actions">{view.ids.map(id => {
               const r = fetchRegions.get(id)!;
               return <button key={id} onClick={() => showRegion(r, view.subject)}>{r.name}</button>;
-            })}</div></section>)}
+            })}</div></PlaceOptions></section>)}
             {view.mode === "compareCounties" && view.regionalSource && (() => {
               const r = fetchRegions.get(view.regionalSource)!;
               const outside = view.query.slots.flatMap(s => s.county && !r.counties.includes(s.county) ? [s.county] : []);
@@ -1833,7 +1882,7 @@ export default function FetchGuide({
                     ? `I couldn’t match “${view.spelling}” exactly. Choose a suggestion or enter another place.`
                     : "Choose a place or type its state."}
                 </p>
-                <div className="fetch-actions">
+                <PlaceOptions count={view.places.length}><div className="fetch-actions">
                   {view.places.map((p) => (
                     <button
                       key={p.counties.map((c) => c.fips).join("-")}
@@ -1848,7 +1897,7 @@ export default function FetchGuide({
                         : ""}
                     </button>
                   ))}
-                </div>
+                </div></PlaceOptions>
               </section>
             )}
             {(open || keepResults) && view.mode === "area" && (
@@ -2078,7 +2127,8 @@ export default function FetchGuide({
                     options.length === 1 ? (
                       <p key={index}>{cityLabel(options[0])}</p>
                     ) : (
-                      <label key={index}>
+                      <div key={index}><p>Which {options[0].name}? Reply with the state or county. {options.slice(0, 4).map(area => cityLabel(area) + " (" + area.counties.map(c => c.displayName).join(", ") + ")").join(" or ")}.</p>
+                      <details className="fetch-comparison-editor"><summary>Browse matching places</summary><label>
                         Which {options[0].name}?
                         <select
                           value=""
@@ -2097,7 +2147,7 @@ export default function FetchGuide({
                             </option>
                           ))}
                         </select>
-                      </label>
+                      </label></details></div>
                     ),
                   )
                 )}
@@ -2265,6 +2315,7 @@ export default function FetchGuide({
               <>
                 <p>{view.text}</p>
                 {!view.matches.length && (
+                  <details className="fetch-comparison-editor"><summary>Browse states and counties</summary>
                   <div className="fetch-state-pickers" aria-live="off">
                     <label>
                       State
@@ -2299,9 +2350,9 @@ export default function FetchGuide({
                         </select>
                       </label>
                     )}
-                  </div>
+                  </div></details>
                 )}
-                <div className="fetch-actions fetch-place-list">
+                <PlaceOptions count={view.matches.length}><div className="fetch-actions fetch-place-list">
                   {view.matches.map((match) => (
                     <button
                       key={match.fips}
@@ -2313,7 +2364,7 @@ export default function FetchGuide({
                       {match.displayName}, {match.state.abbr}
                     </button>
                   ))}
-                </div>
+                </div></PlaceOptions>
               </>
             )}
             {view.mode === "desk" && (

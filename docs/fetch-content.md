@@ -182,6 +182,8 @@ Before enabling Fetch for readers:
 
 ### Regional boundaries
 
+Fetch also answers general statistics questions for a state or county using the same Census and BEA snapshot. Readers can ask “Stats for Vermont,” “What about 2023?” or “Compare Potter County, TX and Randall County, TX.” A broad comparison starts with population and nominal GDP. Naming several distinct regions gives a separate summary for each region, including when the reader asks for another year. A named measure uses the relevant data desk. Historic Connecticut county answers label the available decennial count separately from annual estimates. Geographic questions accept typed clarifications, including a state for a shared county name. Optional browsing controls are collapsed until the reader opens them.
+
 “Tell me stats about the Texas Panhandle” shows the region’s population, year-over-year change and current-dollar GDP. Readers can type a year from 2020 through 2025, a state to narrow a multistate region, or “Which counties are included?” The overview loads one shared data file on demand. It uses modern Census planning regions for Connecticut metros and published state totals for whole-state regions. A missing observation suppresses that measure’s regional total.
 
 Refresh the regional file with `python3 scripts/dev/update-fetch-region-statistics.py`. The population series uses Census Vintage 2025. GDP uses BEA table CAGDP1, line 3, in thousands of current dollars. Each overview links the boundary and both sources and identifies the GDP release date. Historical values can differ from the county economic desk when BEA has revised its estimates.

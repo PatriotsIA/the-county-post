@@ -19,7 +19,7 @@ export function FetchMarketQuotes({
   return (
     <div>
       {!symbols.length && (
-        <label>
+        <details className="fetch-comparison-editor"><summary>Browse market symbols</summary><label>
           Market symbol
           <select value={selected} onChange={(e) => setSelected(e.target.value)}>
             <option value="">Choose a quote</option>
@@ -29,7 +29,7 @@ export function FetchMarketQuotes({
               </option>
             ))}
           </select>
-        </label>
+        </label></details>
       )}
       {shown.length > 0 && <small>Exchange quotes may be delayed.</small>}
       {shown.map((m) => (

@@ -498,7 +498,7 @@ export function FetchAnswer({
 }) {
   const [action, setAction] = useState<LookupOptions & { lookup: AnswerRequest }>();
   const heading = useRef<HTMLHeadingElement>(null);
-  const focusYearPicker = useCallback((picker: HTMLSelectElement | null) => {
+  const focusYearPicker = useCallback((picker: HTMLElement | null) => {
     if (picker && document.activeElement === heading.current) picker.focus();
   }, []);
   function choosePeriod(question: string) {
@@ -583,13 +583,13 @@ export function FetchAnswer({
             <p key={line}>{line}</p>
           ))}
           {!recordDetails && onEconomicPeriod && result.availableYears && (
-            <label>
+            <details className="fetch-comparison-editor"><summary ref={focusYearPicker}>Choose a reporting year</summary><label>
               Reporting year
-              <select ref={focusYearPicker} value="" onChange={e => choosePeriod(e.target.value)}>
+              <select value="" onChange={e => choosePeriod(e.target.value)}>
                 <option value="" disabled>Choose a year</option>
                 {result.availableYears.map(year => <option key={year}>{year}</option>)}
               </select>
-            </label>
+            </label></details>
           )}
           {visible && result.quoteSymbols && <FetchMarketQuotes key={lookup.question} symbols={result.quoteSymbols} base={base || "/"} onNavigate={onNavigate} />}
           {result.sections?.map((section) => (
@@ -604,6 +604,7 @@ export function FetchAnswer({
             </section>
           ))}
           {!recordDetails && !!result.choices?.length && (
+            <details className="fetch-comparison-editor"><summary>{result.choices[0].metric ? "Browse other measures" : "Browse data desks"}</summary>
             <label aria-live="off">
               {result.choices[0].metric ? "Explore a measure" : "Explore a data desk"}
               <select
@@ -622,7 +623,7 @@ export function FetchAnswer({
                   </option>
                 ))}
               </select>
-            </label>
+            </label></details>
           )}
           {kind === "search" && !!result.links?.length && <h4>Matching news reports</h4>}
           {!recordDetails && !!result.links?.length && (

@@ -1,3 +1,4 @@
+import { FetchComparisonOverview } from "./FetchRegionStatistics";
 import type { FigureTopic } from "../lib/fetch-figure-help";
 import { countyTrend, matchingYears } from "../lib/fetch-county-trend";
 import { FetchCountySources } from "./FetchCountySources";
@@ -355,6 +356,7 @@ function CountyFigures({
         );
       })}
       {!regional && !query.trend && !!years.length && (
+        <details className="fetch-comparison-editor"><summary>Change reporting year</summary>
         <label>
           Year
           <select value={year || ""} onChange={(e) => setYear(e.target.value || undefined)}>
@@ -363,7 +365,7 @@ function CountyFigures({
               <option key={y}>{y}</option>
             ))}
           </select>
-        </label>
+        </label></details>
       )}
     </section>
   );
@@ -448,7 +450,7 @@ export function FetchCountyComparison({
       )}
       {query.criteria && !unresolved && places.length >= 2 && (
         <>
-          {!regional && <label>
+          {!regional && <details className="fetch-comparison-editor"><summary>Change comparison year</summary><label>
             Comparison year{" "}
             <input
               type="number"
@@ -463,7 +465,7 @@ export function FetchCountyComparison({
                   update({ ...query, year: year || undefined });
               }}
             />
-          </label>}
+          </label></details>}
           <FetchCompoundFigures showSources={topic === "sources"} places={places} query={query} onNavigate={onNavigate} finish={finish} />
         </>
       )}
@@ -512,11 +514,10 @@ export function FetchCountyComparison({
           finish={finish}
         />
       )}
-      {!query.measure && !query.guidance && !unresolved && (
-        <p>{places.length > 0 && places.length <= 4 && places.map(label).join(" and ") + ". "}What would you like to compare? Type GDP, rent, or population.</p>
-      )}
-      {regional ? query.slots.filter(slot => slot.name && !slot.county && !slot.statewide).map((slot, i) =>
-        <p key={i}>Which place did you mean by “{slot.name}”?</p>) : <details className="fetch-comparison-editor" open={unresolved || undefined}>
+      {!query.measure && !query.guidance && !unresolved && places.length > 0 && <FetchComparisonOverview places={places} year={query.year} />}
+      {query.slots.filter(slot => !slot.county && !slot.statewide && (slot.name || slot.candidates?.length)).slice(0, 1).map((slot, i) =>
+        <p key={i}>{slot.name ? "Which place did you mean by “" + slot.name + "”?" : "Which county did you mean?"} {slot.candidates?.slice(0, 4).map(label).join(" or ")}{slot.candidates?.length ? "?" : ""}</p>)}
+      {!regional && <details className="fetch-comparison-editor">
       <summary>Edit comparison</summary>
       <div className="fetch-state-pickers" aria-live="off">
         {query.slots.map((s, i) =>
@@ -527,7 +528,6 @@ export function FetchCountyComparison({
             </button>
           ) : (
             <div key={i}>
-              {s.name && !s.county && !s.statewide && <p>Which place did you mean by “{s.name}”?</p>}
               <label>
                 State {i + 1}
                 <select

@@ -1,6 +1,16 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { CountySite } from "../data/counties";
 import type { FetchRegion } from "../lib/fetch-regions";
+
+function CountyEditionLinks({members, open}: {members: CountySite[]; open: (c: CountySite) => void}) {
+  return <p>{members.map((c, i) => <Fragment key={c.fips}>{i > 0 && " · "}<a href={"/" + c.state.slug + "/" + c.slug}
+    onClick={event => {
+      if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+        event.preventDefault();
+        open(c);
+      }
+    }}>{c.displayName}, {c.state.abbr}</a></Fragment>)}</p>;
+}
 
 export function FetchRegionDirectory({ region, state, onState, onCounty, onCompare, notice, comparing, countyTask }: {
   region: FetchRegion; state?: string; onState: (abbr: string) => void; onCounty: (county: CountySite) => void;
@@ -15,17 +25,19 @@ export function FetchRegionDirectory({ region, state, onState, onCounty, onCompa
     {region.note && <p>{region.note}</p>}
     {!!region.missing?.length && <p>The source includes {region.missing.join(", ")}. Connecticut editions use historical county boundaries. <a href="/connecticut">Open the Connecticut edition</a></p>}
     {notice && <p>{notice}</p>}
-    {stateNames.length > 1 && <label>Show counties in <select value={state || ""} onChange={e => { setLimit(30); onState(e.target.value); }}>
+    {stateNames.length > 1 && <details className="fetch-comparison-editor"><summary>Filter counties by state</summary><label>Show counties in <select value={state || ""} onChange={e => { setLimit(30); onState(e.target.value); }}>
       <option value="">All states</option>
       {stateNames.map(s => <option key={s.abbr} value={s.abbr}>{s.name}</option>)}
-    </select></label>}
+    </select></label></details>}
     {state && <p>{members.length} county editions in {state}.</p>}
-    {!!members.length && <p>{countyTask ? "Choose a county for the answer to your question." : "Choose a county to open its edition, or ask a follow-up by name."}</p>}
-    <div className="fetch-actions">
-      {comparing && !countyTask && <button onClick={onCompare}>Compare figures for {members.length.toLocaleString("en-US")} counties</button>}
-      {members.slice(0, limit).map(c => <button key={c.fips} onClick={() => onCounty(c)}>{c.displayName}, {c.state.abbr}</button>)}
-      {members.length > limit && <button onClick={() => setLimit(n => n + 30)}>Show more counties ({members.length - limit} remaining)</button>}
-    </div>
+    {!!members.length && (countyTask || notice
+      ? <><p>Type a county name to continue.</p><details className="fetch-comparison-editor"><summary>Browse counties in {region.name}</summary>
+        <div className="fetch-actions">{members.slice(0, limit).map(c => <button key={c.fips} onClick={() => onCounty(c)}>{c.displayName}, {c.state.abbr}</button>)}</div>
+        {members.length > limit && <button onClick={() => setLimit(n => n + 30)}>Show more counties</button>}
+      </details></>
+      : <><CountyEditionLinks members={members.slice(0, limit)} open={onCounty} />
+        {members.length > limit && <button onClick={() => setLimit(n => n + 30)}>Show more counties ({members.length - limit} remaining)</button>}</>)}
+    {comparing && !countyTask && <button onClick={onCompare}>Compare figures for {members.length.toLocaleString("en-US")} counties</button>}
   </section>;
 }
 
@@ -61,7 +73,7 @@ export function FetchRegionOverlap({left, right, measureLabel, explore, openCoun
       {groups.map((g, i) => <button key={g.label} disabled={!g.counties.length} aria-pressed={selected === i} onClick={() => {setSelected(i); setLimit(30);}}>{g.label} ({g.counties.length})</button>)}
     </div>
     {shown && <section><h4>{shown.label}</h4><div className="fetch-actions">
-      {shown.counties.slice(0, limit).map(c => <button key={c.fips} onClick={() => openCounty(c)}>{c.displayName}, {c.state.abbr}</button>)}
+      <CountyEditionLinks members={shown.counties.slice(0, limit)} open={openCounty} />
       {shown.counties.length > limit && <button onClick={() => setLimit(limit + 30)}>Show more counties</button>}
     </div></section>}
     <div className="fetch-actions">{[left, right].map(r => <button key={r.id} onClick={() => explore(r)}>{measureLabel ? "See county figures for " : "Explore "}{r.name}</button>)}</div>

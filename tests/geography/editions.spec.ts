@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { editionStatisticsQuestion } from "../../src/lib/fetch-edition-statistics";
 import { counties } from "../../src/data/counties";
 import { states } from "../../src/data/states";
 import places from "../../src/data/fetch-city-counties.json" with { type: "json" };
@@ -13,6 +14,15 @@ const editions = counties.map((c) => ({
 }));
 
 test.describe.configure({ mode: "parallel" });
+
+test("a statistics request resolves every state and county by its published name", () => {
+  const misses = [...states, ...counties].filter(place => {
+    const name = "fips" in place ? place.displayName + ", " + place.state.abbr : place.name;
+    const result = editionStatisticsQuestion("Show me stats for " + name + " in 2023");
+    return (result?.county || result?.state) !== place || result?.year !== "2023";
+  });
+  expect(misses).toEqual([]);
+});
 
 test("every published edition has its own route and five-digit county identifier", () => {
   expect(states).toHaveLength(51);
