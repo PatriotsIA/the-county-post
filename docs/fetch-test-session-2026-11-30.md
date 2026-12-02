@@ -218,3 +218,21 @@ A controlled test changes Potter’s published GDP after saving a comparison whe
 Team preview build 12 (`693c8fb`) passed the five saved-result commands, four backup scenarios and two housing journeys. “Take me to the cheapest one” opened Potter County’s $1,022 rent figure. “Open Oklahoma” from a mixed state-and-county comparison opened the state edition. Ten previous county-choice scenarios and 107 previous reader turns also passed on the hosted preview.
 
 The development suite passed all 120 checks. The release suite passed all 216 checks across Chromium, Firefox and mobile WebKit. The geography suite passed all 177 checks using controlled responses across 3,143 county and 51 state-level editions. Hands-on testing with a physical phone and a screen-reader user remains open.
+
+## December 1 nationwide comparison checks
+
+The build 12 parser missed places in 75 of 9,381 generated three-place and two-place GDP questions. The questions covered every published county, explicit cross-state qualifiers and shared jurisdiction words. Some Alaska groups were exercised in more than one form. All 9,381 returned the intended measure and ordered county identifiers after the fixes.
+
+| Reader wording | Expected behavior |
+| --- | --- |
+| Compare GDP for Dallas, DeKalb and Elmore counties in Alabama | Return three county rows. The ending of “Elmore” used to trigger the question about which state had more counties. |
+| Compare GDP for Curry, De Baca and Doña Ana counties in New Mexico | Return all three counties. “De” belongs to De Baca, just as “La” belongs to La Paz in Arizona. |
+| Compare GDP for Fairfax City, Fairfax and Richmond counties in Virginia | Keep the independent city and the two counties as three separate results. |
+| Compare violent crime rates for Acadia, Allen and Ascension parishes in Louisiana | Open the three parish crime records. Check that the city comparison handler does not intercept the question. |
+| Compare GDP for Northwest Arctic, Petersburg and Sitka boroughs in Alaska | Resolve each borough, including Sitka City and Borough. |
+
+On team preview build 13, a live GDP comparison for every state and D.C. verified 150 figures against the county API, including each reporting year, source link and county destination. Kalawao County, Hawaii, and Roanoke County, Virginia, had no GDP series in their API responses. Fetch showed that gap for each county.
+
+The hosted national geography check asked 1,063 within-state and 1,064 cross-state crime comparisons from the 51 state editions. It read 6,381 answer rows covering all 3,143 county editions. For all 3,107 counties with a violent crime record it verified the published rate, population denominator, reporting year and link to the measure. For the other 36 it verified the explicit missing figure and link to the county’s Public Safety desk. This check uses the records shipped with the site and deliberately disables the remote Atlas. It also checked every state and D.C. in three-state population questions against the 2023 Census snapshot and edition links.
+
+The merged candidate passed all 228 geography checks and all 219 release checks across Chromium, Firefox and mobile WebKit, with retries disabled. The broader development run passed 248 of 253 on its first attempt. Two Fetch tests, two advertiser tests and a video-size check passed on a separate serial rerun. The video check had measured a 200-pixel frame as 199.999985 pixels. The hosted comparison checks passed on the first run.
