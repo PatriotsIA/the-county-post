@@ -162,6 +162,7 @@ const fetch: Lesson[] = [
     title: "Tell Fetch where to look",
     instructions: [
       "On the national or a state edition, include the county and state for a local answer. On a county page, Fetch uses that county unless you name another place.",
+      "Try “Which counties make up the Texas Panhandle?” Fetch shows whose boundaries it uses. Pick a county, or ask which county has the highest GDP.",
       "A city can span several counties. Fetch can show each county’s results. Choose a county to narrow them, or use Change place if you meant somewhere else.",
     ],
     example: "Show local headlines in Amarillo, Texas",
