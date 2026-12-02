@@ -158,6 +158,8 @@ function row(v: unknown) {
 function viewFrom(v: unknown): FetchView {
   const r = record(v);
   switch (r.mode) {
+    case "editionStatistics":
+      return {mode: r.mode, ...fields({county: optional(county), state: optional(state), year: optional(string), matches: optional(list(county))})(r)};
     case "regionCounty":
       return { mode: r.mode, ...fields({ matches: nonempty(county), prompt: string })(r) };
     case "regionOverlap":

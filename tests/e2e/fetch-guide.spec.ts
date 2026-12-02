@@ -588,6 +588,7 @@ test("state selections work without typing and distinguish overlapping names and
 }) => {
   const dialog = await openFetch(page);
   await dialog.getByRole("button", { name: "Compare states" }).click();
+  await dialog.locator("details:not([open]) > summary").filter({hasText:"Edit state comparison"}).click();
   await dialog.getByLabel("State 1").selectOption("west-virginia");
   await dialog.getByLabel("State 2").selectOption("virginia");
   await dialog.getByRole("combobox", { name: "Measure", exact: true }).selectOption("population");
@@ -608,6 +609,7 @@ test("national readers can pick weather by county without entering text on a sma
   await page.goto("/");
   const dialog = await openFetch(page);
   await dialog.getByRole("button", { name: "Check the weather" }).click();
+  await dialog.locator("details:not([open]) > summary").filter({hasText:"Browse states and counties"}).click();
   await dialog.getByRole("combobox", { name: "State", exact: true }).selectOption("texas");
   await dialog.getByRole("combobox", { name: "County", exact: true }).selectOption("randall");
   await expect(dialog.getByRole("link", { name: "Open full weather report" })).toHaveAttribute(
@@ -656,7 +658,9 @@ test("the published Atlas catalog exposes measures by button, including newly su
   await dialog.getByRole("button", { name: "Browse the site" }).click();
   await dialog.locator("summary", { hasText: "Population, housing" }).click();
   await dialog.getByRole("button", { name: "Explore county figures in Fetch" }).click();
+  await dialog.locator("details:not([open]) > summary").filter({hasText:"Browse data desks"}).click();
   await dialog.getByLabel("Explore a data desk").selectOption({ label: "Housing" });
+  await dialog.locator("details:not([open]) > summary").filter({hasText:"Browse other measures"}).click();
   await dialog.getByLabel("Explore a measure").selectOption({ label: "New housing index" });
   await expect(dialog.getByText("New housing index · 47 · 2025")).toBeVisible();
   await expect(dialog.getByRole("link", { name: "Open full desk" })).toHaveAttribute(
@@ -751,6 +755,7 @@ test("free text matches a published measure absent from the overview and a story
   const dialog = await openFetch(page);
   await ask(page, "footbridgs");
   await expect(dialog.getByRole("link", { name: "Amarillo restores its footbridges" })).toBeVisible();
+  await dialog.locator("details:not([open]) > summary").filter({hasText:"Browse other measures"}).click();
   await dialog.getByLabel("Explore a measure").selectOption({ label: "Footbridges" });
   await expect(dialog.getByText("Footbridges · 12 · 2025")).toBeVisible();
   await expect(dialog.getByRole("link", { name: "County survey" })).toHaveAttribute(
@@ -1051,7 +1056,7 @@ test("same-name towns keep the original desk when the reader supplies just the s
   await page.goto("/");
   const dialog = await openFetch(page);
   await ask(page, "Weather in Springfield?");
-  await expect(dialog.getByRole("button", { name: "Springfield, IL", exact: true })).toBeVisible();
+  await expect(dialog.getByText(/Browse \d+ matching places/)).toBeVisible();
   await ask(page, "Illinois");
   await expect(dialog.getByRole("link", { name: "Open full weather report" })).toHaveAttribute(
     "href",
@@ -1100,6 +1105,9 @@ test("a specific featured measure can be found for both counties without scannin
   await page.goto("/");
   const dialog = await openFetch(page);
   await ask(page, "Search the site for gross rent in Amarillo, Texas");
+  const controls = dialog.getByText("Browse other measures", {exact:true});
+  await expect(controls).toHaveCount(2);
+  for (const control of await controls.all()) await control.click();
   await expect(dialog.getByRole("combobox", { name: "Explore a measure" })).toHaveCount(2);
   expect(detailRequests).toHaveLength(0);
   await dialog
@@ -1314,7 +1322,9 @@ test("historic Connecticut county population cites the decennial count and respe
   await expect(d.locator(".fetch-answer")).toContainText(
     "no published figures on this desk for Hartford County",
   );
+  await d.locator("details:not([open]) > summary").filter({hasText:"Browse data desks"}).click();
   await d.getByRole("combobox", { name: "Explore a data desk" }).selectOption({ label: "Demographics" });
+  await d.locator("details:not([open]) > summary").filter({hasText:"Browse other measures"}).click();
   await d.getByRole("combobox", { name: "Explore a measure" }).selectOption({ label: "Population" });
   await expect(d.locator(".fetch-answer")).toContainText("899,498 people · 2020 Census");
 });

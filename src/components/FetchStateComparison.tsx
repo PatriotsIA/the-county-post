@@ -1,3 +1,4 @@
+import { FetchComparisonOverview } from "./FetchRegionStatistics";
 import type { FigureTopic } from "../lib/fetch-figure-help";
 import { Link } from "react-router-dom";
 import { stateData, populationSource } from "../lib/fetch-state-data";
@@ -30,7 +31,8 @@ export function FetchStateComparison({
     <section className="fetch-answer fetch-comparison">
       <h3>Compare states</h3>
       {query.guidance && <p>{query.guidance}</p>}
-      {(!metrics.length || !places.length) && <p>Choose states and a measure, or ask “Compare rent and income in Texas, Oklahoma and Kansas.”</p>}
+      {!metrics.length && places.length > 0 && !query.guidance && <FetchComparisonOverview places={places} year={years[0]?.toString()} />}
+      {(!places.length) && <p>Type the states and what you want to compare, for example “Compare rent in Texas and Oklahoma.”</p>}
       {places.length > 0 &&
         stateMeasures
           .filter((m) => metrics.includes(m.key))
@@ -172,6 +174,8 @@ export function FetchStateComparison({
             })}
           </section>
         )}
+      <details className="fetch-comparison-editor">
+        <summary>Edit state comparison</summary>
       <div className="fetch-state-pickers" aria-live="off">
         {Array.from({ length: slots }, (_, i) => (
           <div key={i}>
@@ -253,6 +257,7 @@ export function FetchStateComparison({
           </select>
         </label>
       )}
+      </details>
       {places.map((s) => (
         <Link key={s.slug} to={"/" + s.slug} onClick={onNavigate}>
           Open the {s.name} edition

@@ -212,7 +212,8 @@ test("a returning mobile reader gets dated news, forecast and next meeting for t
   await expect(d.getByText("Reported by Local Journal.")).toBeVisible();
   d = await open(page);
   await d.getByRole("button", { name: "Catch me up", exact: true }).click();
-  await expect(d.getByRole("combobox", { name: "State", exact: true })).toBeVisible();
+  await expect(d.getByText("Browse states and counties")).toBeVisible();
+  await expect(d.getByRole("combobox")).toHaveCount(0);
 });
 
 test("the screenshot question compares both city police rates without a feed service", async ({ page }) => {
@@ -249,8 +250,7 @@ test("city comparison preserves scope, partial coverage, and ambiguous city name
   await expect(d.getByText(/Lubbock Police Department.*3,103.23/)).toBeVisible();
   await expect(d.getByText(/had the higher reported/)).toHaveCount(0);
   await ask(page, "Compare crime rates in Reno and Lubbock, Texas");
-  const choices = d.getByRole("combobox", { name: /Which Reno/ });
-  await choices.selectOption({ label: "Reno, TX · Lamar County" });
+  await ask(page, "Lamar County");
   await expect(d.getByRole("heading", { name: "Lubbock, TX" })).toBeVisible();
   await expect(d.getByRole("heading", { name: "Reno, TX" })).toBeVisible();
 });
@@ -261,8 +261,8 @@ test("a two-city rent question keeps the second city's county while narrowing Am
   await expect(
     d.getByText(/Amarillo, TX covers Potter County and Randall County.*Lubbock, TX covers Lubbock County/),
   ).toBeVisible();
-  await expect(d.getByRole("button", { name: "Change place 2 · Lubbock County, TX" })).toBeVisible();
-  await expect(d.getByRole("combobox", { name: "County 1" }).locator("option")).toHaveCount(3);
+  await expect(d.getByRole("combobox")).toHaveCount(0);
+  await expect(d.getByText(/Which county did you mean|Which place did you mean/)).toBeVisible();
 });
 
 test("county crime figures agree on the page, in downloads and in Fetch during an API outage", async ({ page }) => {
@@ -402,6 +402,7 @@ test("all ticker symbols resolve and mixed stock and metal questions retain avai
   expect(marketRequest("Feeder cattle market prices").equities).toBe(false);
   const d = await open(page);
   await ask(page, "Show stock prices");
+  await d.getByText("Browse market symbols",{exact:true}).click();
   const picker = d.getByLabel("Market symbol");
   await expect(picker.locator("option")).toHaveCount(21);
   await picker.selectOption("BITSTAMP:BTCUSD");
@@ -442,13 +443,13 @@ test("city lists preserve every jurisdiction, partial coverage and a separate sh
 test("a housing comparison keeps the other cities while clarifying an ambiguous city", async ({ page }) => {
   const d = await open(page, "/ohio");
   await ask(page, "Compare rent in Reno, Amarillo and Lubbock, Texas");
-  await d.getByRole("combobox", { name: "Which Reno?" }).selectOption({ label: "Reno, TX · Lamar County" });
+  await ask(page, "Lamar County");
   await expect(
     d.getByText(
       /Reno, TX covers Lamar County.*Amarillo, TX covers Potter County and Randall County.*Lubbock, TX covers Lubbock County/,
     ),
   ).toBeVisible();
-  await expect(d.getByRole("button", { name: "Change place 3 · Lubbock County, TX" })).toBeVisible();
+  await expect(d.getByRole("combobox")).toHaveCount(0);
   await ask(page, "Compare median rent in Portland OR and Seattle WA and Denver CO");
   await expect(
     d.getByText(/Portland, OR covers .*Seattle, WA covers King County.*Denver, CO covers Denver County/),
@@ -913,6 +914,8 @@ test("replacing a state preserves the measure, order and other states", async ({
   const dialog = await open(page);
   await ask(page, "Compare population in Texas, Oklahoma and Kansas in 2020");
   await ask(page, "Replace Oklahoma with Iowa");
+  await expect(dialog.locator("dt")).toHaveText(["Texas", "Iowa", "Kansas"]);
+  await dialog.getByText("Edit state comparison", {exact:true}).click();
   await expect(dialog.getByRole("combobox", { name: "State 1", exact: true })).toHaveValue("texas");
   await expect(dialog.getByRole("combobox", { name: "State 2", exact: true })).toHaveValue("iowa");
   await expect(dialog.getByRole("combobox", { name: "State 3", exact: true })).toHaveValue("kansas");

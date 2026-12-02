@@ -186,9 +186,9 @@ export function findFetchRegions(text: string) {
   const state = states.find(s => (" " + tail).endsWith(" in " + normalize(s.name)) || (" " + tail).endsWith(" in " + s.abbr.toLowerCase()));
   if (state && choices.length > 1) {
     const scoped = choices.filter(r => r.counties.some(c => c.state === state) || r.name.includes(", " + state.abbr + " "));
-    if (scoped.length) return { choices: scoped, subject: tail, comparisonText, state: undefined, pair: false };
+    if (scoped.length) return { choices: scoped, subject: tail, comparisonText, state: undefined, pair: false, namedList: false };
   }
-  return { choices, subject: tail, comparisonText, state, pair: terms === 2 && unambiguous && choices.length === 2 };
+  return { choices, subject: tail, comparisonText, state, namedList: unambiguous && choices.length > 1 && terms === choices.length, pair: terms === 2 && unambiguous && choices.length === 2 };
 }
 
 // Match the words left after removing the region name. Other subjects such as
@@ -199,15 +199,15 @@ const overviewPhrasing = new Set(("a an the its it this that and as at to of on 
   "what whats s is was are there how many much live living area region regional key quick basic general " +
   "some total overall whole entire important interesting main available just only year instead please tell give show can could you me i id like want see know get have with").split(" "));
 
-export function regionOverviewRequest(text: string, followup = false) {
+export function regionOverviewRequest(text: string, mode: "overview" | "followup" | "comparison" = "overview") {
   const words = normalize(text.replace(/[’']/g, "")).split(" ").filter(Boolean);
   const years = words.filter(word => /^(?:19|20)\d{2}$/.test(word));
   const hasTopic = words.some(word => overviewTopics.has(word));
-  const admitsGDP = followup || hasTopic;
+  const admitsGDP = mode !== "overview" || hasTopic;
   const supported = words.every(word => years.includes(word) || overviewTopics.has(word) || overviewPhrasing.has(word) ||
     (hasTopic && ["county", "counties", "all"].includes(word)) ||
     (admitsGDP && ["gdp", "gross", "domestic", "product", "combined"].includes(word)));
-  return supported && years.length <= 1 && (!followup || hasTopic || years.length > 0 || /\bgdp\b|gross domestic product/i.test(text));
+  return supported && years.length <= 1 && (mode !== "followup" || hasTopic || years.length > 0 || /\bgdp\b|gross domestic product/i.test(text));
 }
 
 export function regionMembershipRequest(text: string) {

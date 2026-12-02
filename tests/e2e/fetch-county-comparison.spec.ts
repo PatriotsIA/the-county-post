@@ -59,7 +59,7 @@ test("compares a shared state and year, preserves both counties and explains mis
   page.on("request", (r) => {
     if (r.url().endsWith("/economic-data")) extraRequests.push(r.url());
   });
-  await d.getByRole("combobox", { name: "Year", exact: true }).selectOption("2023");
+  await ask(page, "What about 2023?");
   await expect(d.getByText("No published figure for 2023.")).toBeVisible();
   await ask(page, "And in 1990?");
   await expect(d.getByText("No published figure for 1990.")).toHaveCount(2);
@@ -114,7 +114,7 @@ test("resolves ambiguous counties by state, keeps cross-state qualifiers, and pr
   });
   const d = await start(page);
   await ask(page, "Which county has higher rent, Potter or Randall?");
-  await expect(d.getByRole("combobox", { name: "County 1", exact: true })).toHaveValue("");
+  await expect(d.getByRole("combobox")).toHaveCount(0);
   await expect(d.getByRole("region", { name: "Randall County, TX" })).toContainText("$1,210");
   expect(asked).toEqual(["/v1/counties/texas/randall/atlas/housing"]);
   await ask(page, "Pennsylvania");
@@ -143,9 +143,9 @@ test("County edition pickers and city follow-ups carry the correct county and ye
   await economy(page);
   const d = await start(page, "/texas/potter");
   await d.getByRole("button", { name: "Compare counties", exact: true }).click();
+  await d.getByText("Edit comparison", {exact:true}).click();
   await expect(d.getByRole("button", { name: "Change place 1 · Potter County, TX" })).toBeVisible();
   await d.getByRole("combobox", { name: "County 2", exact: true }).selectOption("48381");
-  await d.getByText("Edit comparison", {exact: true}).click();
   await d.getByRole("combobox", { name: "Measure", exact: true }).selectOption("gdp");
   await expect(d.getByText(/direct difference is unavailable/)).toBeVisible();
   expect(await d.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
@@ -162,7 +162,7 @@ test("County edition pickers and city follow-ups carry the correct county and ye
   await expect(d.getByText(/Highest published figure: Randall County, TX.*King County, TX/)).toBeVisible();
   await ask(page, "Add Lubbock County, Texas");
   await expect(d.getByRole("region", { name: "Lubbock County, TX" })).toContainText("$2M");
-  await expect(d.getByRole("combobox", { name: "Year", exact: true })).toHaveValue("2020");
+  await expect(d.getByRole("heading", {name: /GDP in current dollars · 2020/})).toBeVisible();
   if (!(await d.getByRole("button", { name: "Change place 2 · Randall County, TX" }).isVisible())) await d.getByText("Edit comparison", {exact: true}).click();
   await d.getByRole("button", { name: "Change place 2 · Randall County, TX" }).click();
   await d.getByRole("button", { name: "Remove place 2", exact: true }).click();
@@ -248,6 +248,7 @@ test("state lists can grow by prompt or picker, and a long pasted list reaches i
   await expect(d.locator("dt")).toHaveText(["Texas", "Oklahoma", "Kansas"]);
   await ask(page, "Add New Mexico and Colorado");
   await expect(d.locator("dt")).toHaveText(["Texas", "Oklahoma", "Kansas", "New Mexico", "Colorado"]);
+  await d.getByText("Edit state comparison", {exact:true}).click();
   await d.getByRole("combobox", { name: "Add a state", exact: true }).selectOption("nebraska");
   await expect(d.locator("dt").last()).toHaveText("Nebraska");
   await d.getByRole("combobox", { name: "State 3", exact: true }).selectOption("");
@@ -268,6 +269,7 @@ test("a third county keeps its own state, and correcting it leaves the other res
   await ask(page, "Compare GDP in Potter County, TX, Missingplace County, TX, and King County, TX in 2020");
   await expect(d.getByText(/Which place did you mean by “Missingplace County”/)).toBeVisible();
   await expect(d.getByRole("region", { name: "King County, TX" })).toContainText("$2M");
+  await d.getByText("Edit comparison", {exact:true}).click();
   await d.getByRole("combobox", { name: "County 2", exact: true }).selectOption("48381");
   await expect(d.getByText(/Highest published figure: Randall County, TX.*King County, TX/)).toBeVisible();
   await ask(page, "Compare GDP in Washington County, OR, Washington County, UT, and Washington County, PA");
@@ -332,7 +334,7 @@ test("spoken ranking, removal, and adding a county for a different year keep the
   const d = await start(page);
   await ask(page, "Compare GDP in Potter and Randall counties in Texas");
   await ask(page, "Add King County, Texas for 2020");
-  await expect(d.getByRole("combobox", { name: "Year", exact: true })).toHaveValue("2020");
+  await expect(d.getByRole("heading", {name: /GDP in current dollars · 2020/})).toBeVisible();
   await expect(d.getByRole("region", { name: "King County, TX" })).toContainText("$2M");
   await ask(page, "Which one has the lowest GDP?");
   await expect(d.getByText(/Lowest published figure: Potter County, TX/)).toBeVisible();
@@ -385,14 +387,14 @@ test("compared-to keeps separate states and accepts a missing measure or county 
   await economy(page);
   const d = await start(page, "/texas/potter");
   await ask(page, "Randall County in Texas compared to Washington County in Oregon and Potter County in Texas");
-  await expect(d.getByText(/What would you like to compare/)).toBeVisible();
+  await expect(d.getByRole("region", {name:"Comparison overview"})).toContainText("Washington County, OR");
   await expect(d.locator(".fetch-state-pickers select")).toHaveCount(0);
   await ask(page, "GDP in 2020");
   for (const name of ["Randall County, TX", "Washington County, OR", "Potter County, TX"])
     await expect(d.getByRole("region", { name })).toBeVisible();
   await ask(page, "Compare GDP of Randall County, TX, Missingplace County, TX, and Lubbock County, TX in 2020");
   await expect(d.getByRole("region", { name: "Randall County, TX" })).toContainText("$2M");
-  await expect(d.getByRole("combobox", { name: "County 2", exact: true })).toBeVisible();
+  await expect(d.getByText(/Which place did you mean by “Missingplace County”/)).toBeVisible();
   await ask(page, "Potter County in Texas");
   await expect(d.getByRole("region", { name: "Potter County, TX" })).toContainText("$1.2M");
   await expect(d.locator(".fetch-state-pickers select")).toHaveCount(0);
@@ -554,7 +556,9 @@ test("one county can compare economic years, find available years and move the q
   await d.getByRole("button", {name: "Show available years"}).click();
   await expect(d.getByText("Available years for GDP in Potter County: 2020, 2024.")).toBeVisible();
   const picker = d.getByRole("combobox", {name: "Reporting year"});
-  await expect(picker).toBeFocused();
+  const chooseYear = d.getByText("Choose a reporting year", {exact:true});
+  await expect(chooseYear).toBeFocused();
+  await chooseYear.click();
   await expect(picker.locator("option")).toHaveText(["Choose a year", "2020", "2024"]);
   await picker.selectOption("2020");
   await expect(d.getByText(/GDP was \$1\.2M in 2020/)).toBeVisible();

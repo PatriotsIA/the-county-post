@@ -19,7 +19,7 @@ const population2020: Record<string, number> = {
   "09015": 116418,
 };
 
-function historicalPopulation(county: CountySite): CountyAtlasMetric | undefined {
+export function historicalPopulation(county: CountySite): CountyAtlasMetric | undefined {
   const value = population2020[county.fips];
   if (value === undefined) return;
   return {

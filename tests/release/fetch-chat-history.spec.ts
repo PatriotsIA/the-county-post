@@ -66,7 +66,7 @@ test("a saved comparison continues across editions, backup restore and fresh dat
   );
   await ask(another, "Add Lubbock");
   await expect(dialog.getByRole("region", { name: "Lubbock County, TX" })).toBeVisible();
-  await expect(dialog.getByRole("combobox", { name: "Year", exact: true })).toHaveValue("2020");
+  await expect(dialog.getByRole("heading", { name: /GDP in current dollars · 2020/ })).toBeVisible();
   const other = await browser.newContext();
   try {
     await fixtures(other, 3400);
@@ -88,7 +88,7 @@ test("a saved comparison continues across editions, backup restore and fresh dat
     await ask(device, "Add Lubbock");
     for (const name of ["Potter", "Randall", "Lubbock"])
       await expect(d.getByRole("region", { name: name + " County, TX" })).toBeVisible();
-    await expect(d.getByRole("combobox", { name: "Year", exact: true })).toHaveValue("2020");
+    await expect(d.getByRole("heading", { name: /GDP in current dollars · 2020/ })).toBeVisible();
     await d.getByRole("button", { name: "Past chats" }).click();
     await d.getByRole("button", { name: question, exact: true }).click();
     await expect(d.locator(".fetch-saved-answer")).toHaveCount(3);
@@ -189,7 +189,7 @@ test("Fetch still answers when the browser declines to store history", async ({ 
   );
   const d = await open(page, baseURL + "/");
   await ask(page, "Compare population in Texas and Oklahoma");
-  await expect(d.getByRole("combobox", { name: "State 1", exact: true })).toHaveValue("texas");
+  await expect(d.locator("dt").filter({hasText:"Texas"})).toBeVisible();
   await expect(d.getByText(/could not save your chat|storage is unavailable/)).toBeVisible();
 });
 
@@ -235,8 +235,8 @@ test("a closed browser profile reopens its last chat and two tabs can continue i
     await ask(a, "Add Kansas");
     await b.bringToFront();
     await ask(b, "Add Iowa");
-    await expect(first.getByRole("combobox", { name: "State 3", exact: true })).toHaveValue("kansas");
-    await expect(second.getByRole("combobox", { name: "State 3", exact: true })).toHaveValue("iowa");
+    await expect(first.locator("dt").filter({hasText:"Kansas"})).toBeVisible();
+    await expect(second.locator("dt").filter({hasText:"Iowa"})).toBeVisible();
     await Promise.all([first, second].map((d) => d.getByRole("button", { name: "Past chats" }).click()));
     await second
       .getByRole("button", { name: "Compare population in Texas and Oklahoma", exact: true })
