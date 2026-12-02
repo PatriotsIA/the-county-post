@@ -182,6 +182,10 @@ Before enabling Fetch for readers:
 
 ### Regional boundaries
 
+“Tell me stats about the Texas Panhandle” shows the region’s population, year-over-year change and current-dollar GDP. Readers can type a year from 2020 through 2025, a state to narrow a multistate region, or “Which counties are included?” The overview loads one shared data file on demand. It uses modern Census planning regions for Connecticut metros and published state totals for whole-state regions. A missing observation suppresses that measure’s regional total.
+
+Refresh the regional file with `python3 scripts/dev/update-fetch-region-statistics.py`. The population series uses Census Vintage 2025. GDP uses BEA table CAGDP1, line 3, in thousands of current dollars. Each overview links the boundary and both sources and identifies the GDP release date. Historical values can differ from the county economic desk when BEA has revised its estimates.
+
 Fetch can answer “Which counties make up the Texas Panhandle?”, check whether a named county belongs, and open a county edition or its weather desk. “Which regions is Potter County, Texas in?” shows overlapping definitions. Comparing two named regions shows shared counties and the counties unique to each. A regional figure request offers county-level records with the existing comparison rules for reporting periods, missing values and rankings. A large comparison opens on request, and the directory can first be narrowed by state.
 
 County membership comes from named source definitions. The Texas Panhandle uses the planning commission’s 26 counties, and South Texas uses the Comptroller’s 28-county economic region. Other sources include Census regions and divisions, BEA economic regions, New York economic regions, the Appalachian Regional Commission and July 2023 OMB metropolitan and micropolitan delineations. Every regional answer links to its boundary source. Connecticut metro memberships show the source’s planning regions because the site’s Connecticut editions use historical counties. The regional boundary files can be refreshed with the two update scripts in scripts/dev.

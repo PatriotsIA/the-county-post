@@ -4,7 +4,7 @@ import definitions from "../data/fetch-named-region-counties.json";
 import metroAreas from "../data/fetch-metro-areas.json";
 
 export type FetchRegion = {
-  id: string; name: string; source: string; url: string; counties: CountySite[]; missing?: string[]; note?: string;
+  id: string; name: string; source: string; url: string; counties: CountySite[]; missing?: string[]; note?: string; wholeStates?: boolean; statisticFips?: string[];
 };
 const normalize = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
   .replace(/[^a-z0-9]+/g, " ").trim();
@@ -35,7 +35,7 @@ function censusRegion(name: string, kind: string, abbreviations: string) {
   const aliases = [name + " " + kind, "the " + name, name + " states", name + " census " + kind];
   aliases.push(name);
   if (name === "Middle Atlantic") aliases.push("Mid Atlantic", "Midatlantic");
-  register({id: "census-" + normalize(name).replaceAll(" ", "-"), name, counties: members, source: "U.S. Census Bureau · " + kind, url: census}, aliases);
+  register({id: "census-" + normalize(name).replaceAll(" ", "-"), name, counties: members, wholeStates: true, source: "U.S. Census Bureau · " + kind, url: census}, aliases);
 }
 for (const [, name, abbr] of divisions) censusRegion(name, "division", abbr);
 for (const parent of new Set(divisions.map(row => row[0])))
@@ -50,7 +50,7 @@ for (const [name, abbr] of [
   const codes = abbr.split(" ");
   const aliases = [name + " region", "the " + name, name + " states"];
   if (name !== "Plains") aliases.push(name);
-  register({id: "bea-" + normalize(name).replaceAll(" ", "-"), name, counties: counties.filter(c => codes.includes(c.state.abbr)),
+  register({id: "bea-" + normalize(name).replaceAll(" ", "-"), name, wholeStates: true, counties: counties.filter(c => codes.includes(c.state.abbr)),
     source: "U.S. Bureau of Economic Analysis · economic region", url: "https://www.bea.gov/news/stgdppi-release-additional-information",
     note: "This economic region includes all county editions in " + states.filter(s => codes.includes(s.abbr)).map(s => s.name).join(", ") + "."}, aliases);
 }
@@ -80,7 +80,7 @@ localRegion("ca-bay", "San Francisco Bay Area", "CA", "Alameda|Contra Costa|Mari
   "Metropolitan Transportation Commission", "https://mtc.ca.gov/about-mtc/what-mtc", ["SF Bay Area", "the Bay Area"]);
 localRegion("ca-scag", "Southern California (SCAG planning area)", "CA", "Imperial|Los Angeles|Orange|Riverside|San Bernardino|Ventura",
   "Southern California Association of Governments · six-county planning area", "https://scag.ca.gov/sites/default/files/2026-02/26-426-STNBLT-0060-Regional-Resilience-Toolkit-Feb-2026-Final.pdf#page=12", ["Southern California", "SoCal", "SCAG region"]);
-register({id: "pacific-northwest", name: "Pacific Northwest", counties: counties.filter(c => ["ID", "OR", "WA"].includes(c.state.abbr)),
+register({id: "pacific-northwest", name: "Pacific Northwest", wholeStates: true, counties: counties.filter(c => ["ID", "OR", "WA"].includes(c.state.abbr)),
   source: "U.S. EPA · Pacific Northwest stream assessment region", url: "https://www.epa.gov/system/files/documents/2025-01/method-development_pacific-northwest.pdf",
   note: "This definition uses the state boundaries of Idaho, Oregon and Washington."}, ["Pacific Northwest", "PNW"]);
 for (const [name, members] of [
@@ -124,7 +124,7 @@ for (const [code, area] of Object.entries(metroAreas)) {
   register({id: "cbsa-" + code, name: area.title + " " + kind + " area", counties: byIds(area.members),
     source: "U.S. Census Bureau · July 2023 OMB delineation",
     url: "https://www.census.gov/geographies/reference-files/time-series/demo/metro-micro/delineation-files.html",
-    missing}, [...aliases, area.title + " " + kind + " area"]);
+    statisticFips: area.members, missing}, [...aliases, area.title + " " + kind + " area"]);
 }
 
 export function regionsInState(state: StateSite) {
@@ -189,4 +189,27 @@ export function findFetchRegions(text: string) {
     if (scoped.length) return { choices: scoped, subject: tail, comparisonText, state: undefined, pair: false };
   }
   return { choices, subject: tail, comparisonText, state, pair: terms === 2 && unambiguous && choices.length === 2 };
+}
+
+// Match the words left after removing the region name. Other subjects such as
+// crime, rent, weather, and named comparison places keep their own handlers.
+const overviewTopics = new Set(("stat stats statistics statistical data fact facts figure figures number numbers overview snapshot summary " +
+  "profile information demographics population populations people residents latest current").split(" "));
+const overviewPhrasing = new Set(("a an the its it this that and as at to of on in across from for about " +
+  "what whats s is was are there how many much live living area region regional key quick basic general " +
+  "some total overall whole entire important interesting main available please tell give show can could you me i id like want see know get have with").split(" "));
+
+export function regionOverviewRequest(text: string, followup = false) {
+  const words = normalize(text.replace(/[’']/g, "")).split(" ").filter(Boolean);
+  const years = words.filter(word => /^(?:19|20)\d{2}$/.test(word));
+  const hasTopic = words.some(word => overviewTopics.has(word));
+  const admitsGDP = followup || hasTopic;
+  const supported = words.every(word => years.includes(word) || overviewTopics.has(word) || overviewPhrasing.has(word) ||
+    (hasTopic && ["county", "counties", "all"].includes(word)) ||
+    (admitsGDP && ["gdp", "gross", "domestic", "product", "combined"].includes(word)));
+  return supported && years.length <= 1 && (!followup || hasTopic || years.length > 0 || /\bgdp\b|gross domestic product/i.test(text));
+}
+
+export function regionMembershipRequest(text: string) {
+  return /^(?:(?:(?:what|which|list|show)(?: me)?(?: the)? )?counties|county list)(?: (?:are|in|this|the|that|it|included|region|there|area|make|up|belong|to|those|these|please))*$/.test(text);
 }

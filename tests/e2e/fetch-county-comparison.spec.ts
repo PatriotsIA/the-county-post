@@ -145,6 +145,7 @@ test("County edition pickers and city follow-ups carry the correct county and ye
   await d.getByRole("button", { name: "Compare counties", exact: true }).click();
   await expect(d.getByRole("button", { name: "Change place 1 · Potter County, TX" })).toBeVisible();
   await d.getByRole("combobox", { name: "County 2", exact: true }).selectOption("48381");
+  await d.getByText("Edit comparison", {exact: true}).click();
   await d.getByRole("combobox", { name: "Measure", exact: true }).selectOption("gdp");
   await expect(d.getByText(/direct difference is unavailable/)).toBeVisible();
   expect(await d.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
@@ -153,7 +154,7 @@ test("County edition pickers and city follow-ups carry the correct county and ye
   await expect(d.getByText(/higher published figure by \$800,000/)).toBeVisible();
   await ask(page, "What was GDP in Randall County, Texas in 2020?");
   await ask(page, "Compare that with Potter County, Texas");
-  await expect(d.getByRole("button", { name: "Change place 1 · Randall County, TX" })).toBeVisible();
+  await expect(d.getByRole("region", { name: "Randall County, TX" })).toBeVisible();
   await expect(d.getByText(/higher published figure by \$800,000/)).toBeVisible();
   await ask(page, "Compare GDP in Potter, Randall and King counties in Texas");
   await expect(d.getByRole("region", { name: "King County, TX" })).toContainText("$3M");
@@ -162,6 +163,7 @@ test("County edition pickers and city follow-ups carry the correct county and ye
   await ask(page, "Add Lubbock County, Texas");
   await expect(d.getByRole("region", { name: "Lubbock County, TX" })).toContainText("$2M");
   await expect(d.getByRole("combobox", { name: "Year", exact: true })).toHaveValue("2020");
+  if (!(await d.getByRole("button", { name: "Change place 2 · Randall County, TX" }).isVisible())) await d.getByText("Edit comparison", {exact: true}).click();
   await d.getByRole("button", { name: "Change place 2 · Randall County, TX" }).click();
   await d.getByRole("button", { name: "Remove place 2", exact: true }).click();
   await expect(d.getByRole("region", { name: "Randall County, TX" })).toHaveCount(0);
@@ -229,6 +231,7 @@ test("mixed comparisons keep statewide totals and every county even when a sourc
   await expect(d.getByRole("region", { name: "Oklahoma", exact: true })).toContainText("No statewide figure");
   await ask(page, "What about population in 2025?");
   await expect(d.getByRole("region", { name: "Oklahoma", exact: true })).toContainText("July 1, 2025");
+  await d.getByText("Edit comparison", {exact: true}).click();
   await d.getByRole("button", { name: "Add another place" }).click();
   await d.getByRole("combobox", { name: "State 4", exact: true }).selectOption("kansas");
   await d.getByRole("combobox", { name: "County 4", exact: true }).selectOption("statewide");
