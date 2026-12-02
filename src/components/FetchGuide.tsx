@@ -41,7 +41,7 @@ import { FetchAnswer, ResultLinks, type AnswerRequest } from "./FetchAnswer";
 import { tourLessons, tourTitles, type TourGuide } from "../data/fetch-lessons";
 import { atlasTopic, publishedMeasureQuestion } from "../lib/fetch-atlas-topics";
 import { comparisonQuestion, explicitStateList, type Comparison } from "../lib/fetch-state-comparison";
-import { addCountiesToStateComparison, countyComparisonQuestion, linkedComparisonResults, placeLabel, type CountyComparison } from "../lib/fetch-county-comparison";
+import { addCountiesToStateComparison, countyComparisonQuestion, countyJurisdictionWord, linkedComparisonResults, placeLabel, type CountyComparison } from "../lib/fetch-county-comparison";
 import { FetchCountyComparison } from "./FetchCountyComparison";
 import { FetchStateComparison } from "./FetchStateComparison";
 import { FetchDirectory } from "./FetchDirectory";
@@ -1077,7 +1077,7 @@ export default function FetchGuide({
     const explicitCounty = formalCountyReference(question);
     const citiesCompared =
       !namedStatesOnly &&
-      !/\b(?:count(?:y|ies)|parish|borough|FIPS|articles?|headlines?|news|stories)\b/i.test(question) &&
+      !countyJurisdictionWord.test(question) && !/\b(?:FIPS|articles?|headlines?|news|stories)\b/i.test(question) &&
       !explicitCounty
         ? comparisonCities(question, cityScope)
         : undefined;
@@ -1144,7 +1144,7 @@ export default function FetchGuide({
         setView({ mode: "cityCrime", choices: cityChoices, question });
         return;
       }
-      if (!/\b(?:county|counties|parish|state)\b/i.test(question)) {
+      if (!countyJurisdictionWord.test(question) && !/\bstate\b/i.test(question)) {
         const single = findCityReference(question, cityScope);
         if ((single || cityChoices) && /\b(?:or|versus|vs|than|between|and)\s+(?=\p{L})/iu.test(question)) {
           setView({
