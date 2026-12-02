@@ -109,7 +109,8 @@ Resources:
       CodeUri: dist/
       Handler: worker.handler
       Timeout: 300
-      ReservedConcurrentExecutions: 2
+      # Two queue consumers plus headroom for planning and SES events.
+      ReservedConcurrentExecutions: 3
       DeadLetterQueue: {Type: SQS, TargetArn: !GetAtt DeadLetters.Arn}
       Environment:
         Variables:
