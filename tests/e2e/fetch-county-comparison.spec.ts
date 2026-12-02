@@ -211,6 +211,10 @@ test("shared jurisdiction names retain all three places in a typed comparison", 
     for (const [i, path] of paths.entries())
       await expect(links.nth(i)).toHaveAttribute("href", "/" + path + "/economic-data");
   }
+  await ask(page, "Compare violent crime rates for Acadia, Allen and Ascension parishes in Louisiana");
+  await expect(d.locator("a[data-fetch-result]")).toHaveText([
+    "Open Acadia Parish data", "Open Allen Parish data", "Open Ascension Parish data",
+  ]);
 });
 
 test("mixed comparisons keep statewide totals and every county even when a source lacks a measure", async ({

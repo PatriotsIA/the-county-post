@@ -199,7 +199,7 @@ function resolveSlot(ref: { matches: CountySite[]; state?: StateSite }, shared?:
   return { state, candidates: matches.length ? matches : undefined };
 }
 
-const countyWord =
+export const countyJurisdictionWord =
   /\b(?:county|counties|parish(?:es)?|boroughs?|municipalit(?:y|ies)|census areas?|city and borough)\b/i;
 // A conjunction inside a published jurisdiction name belongs to that name.
 const compoundNames = new RegExp(
@@ -234,7 +234,7 @@ const stateName = new RegExp(
 );
 
 function standaloneState(part: string) {
-  if (countyWord.test(part) || /\bcity\b/i.test(part)) return;
+  if (countyJurisdictionWord.test(part) || /\bcity\b/i.test(part)) return;
   const match = [...part.matchAll(stateName)].find(
     (m) =>
       (m[0].length > 2 || m[0] === m[0].toUpperCase()) &&
@@ -271,7 +271,7 @@ function comparisonListContext(text: string) {
   if (heading) {
     const introduction = /\b(?:compared? (?:to|with)|with|against|versus)\s+(?:(?:these|the|following|other|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+)*counties\b/i.exec(heading[1]);
     if (introduction) text = heading[1].slice(0, introduction.index) + " and " + heading[2];
-    else if (prefixState || (!countyWord.test(heading[1]) && countyMeasures.some(m => m.pattern.test(heading[1]))))
+    else if (prefixState || (!countyJurisdictionWord.test(heading[1]) && countyMeasures.some(m => m.pattern.test(heading[1]))))
       text = heading[2];
   }
   const trailingState = /,?\s+(?:all|both) in\b/i.exec(text);
@@ -315,7 +315,7 @@ function listSlots(question: string, home?: CountySite, region?: StateSite): Cou
         (county || /\b(?:county|counties|parish|borough)$/i.test(part)) &&
         !county?.state &&
         !startsCounty &&
-        !(groupQualifier && !countyWord.test(part) &&
+        !(groupQualifier && !countyJurisdictionWord.test(part) &&
           aliases.get(normalize(suffix[1]))?.some(c => c.state === groupQualifier)) &&
         !countyGroup.test(part) &&
         (!standaloneState(part) || (/District of Columbia$/i.test(part) && /^,\s*DC$/i.test(suffix[0]))) &&
@@ -330,7 +330,7 @@ function listSlots(question: string, home?: CountySite, region?: StateSite): Cou
   if (last) parts.push(last);
   const parsed = parts.map((raw) => {
     const part = raw.replace(/[?!.]+$/, "").trim();
-    if (/^(?:by|for|on)\s/i.test(part) && countyMeasures.some(m => m.pattern.test(part)) && !countyWord.test(part))
+    if (/^(?:by|for|on)\s/i.test(part) && countyMeasures.some(m => m.pattern.test(part)) && !countyJurisdictionWord.test(part))
       return {};
     if (/^(?:(?:two|three|four|five|six|seven|eight|nine|ten|\d+) )?(?:other|more) counties\b/i.test(part))
       return { unnamed: true };
@@ -364,7 +364,7 @@ function listSlots(question: string, home?: CountySite, region?: StateSite): Cou
     if (ref) return { ref, name: part.slice(ref.start, "end" in ref ? ref.end : undefined) };
     // Keep a named but unmatched list member available for correction.
     if (
-      (countyWord.test(part) && !/^(?:compare|which|between|what|is|where|who)\b/i.test(part)) ||
+      (countyJurisdictionWord.test(part) && !/^(?:compare|which|between|what|is|where|who)\b/i.test(part)) ||
       (parts.length > 1 &&
         /^[\p{L}'’-]+(?:\s+[\p{L}'’-]+){0,3}$/u.test(part) &&
         !/\b(?:compar\w*|counties|rent|income|population|gdp|latest|which|higher|lower|year|growth|figure|add)\b/i.test(
@@ -560,12 +560,12 @@ export function countyComparisonQuestion(
     const extra = listSlots(add[1], home, regions.size === 1 ? [...regions][0] : region);
     if (
       extra.some(
-        (s) => s.county || s.statewide || s.candidates?.length || (s.name && countyWord.test(s.name)),
+        (s) => s.county || s.statewide || s.candidates?.length || (s.name && countyJurisdictionWord.test(s.name)),
       )
     )
       added = uniqueSlots([...prior.slots, ...extra]);
   }
-  const hasCounty = countyWord.test(text) || (text.match(cityJurisdictions)?.length || 0) >= 2;
+  const hasCounty = countyJurisdictionWord.test(text) || (text.match(cityJurisdictions)?.length || 0) >= 2;
   const shorthand = (!!alternative || requested.length > 0) && (asksRelative.test(text) || /\ball in\b/i.test(text));
   const potentialList =
     (hasCounty || asksComparison.test(text) || shorthand) &&
@@ -846,7 +846,7 @@ export function addCountiesToStateComparison(
   question: string,
   prior: Comparison,
 ): CountyComparison | undefined {
-  if (!/^(?:please )?(?:add|and|include|also compare)\b/i.test(question) || !countyWord.test(question))
+  if (!/^(?:please )?(?:add|and|include|also compare)\b/i.test(question) || !countyJurisdictionWord.test(question))
     return;
   const measure =
     prior.metrics.length === 1
