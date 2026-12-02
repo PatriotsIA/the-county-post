@@ -98,11 +98,13 @@ function CountyFigures({
   setTrendAmount,
   topic,
   reportCommonYear,
+  percentGap,
   annualRent,
   showAnnualRent,
   retryRanking,
 }: {
   topic?: FigureTopic;
+  percentGap?: "higher" | "lower";
   annualRent?: boolean;
   showAnnualRent: () => void;
   retryRanking?: () => void;
@@ -176,6 +178,24 @@ function CountyFigures({
   const ordered = canOrder ? [...entries].sort((a, b) => descending ? b.value! - a.value! : a.value! - b.value!) : [];
   const lowest = ordered.at(descending ? -1 : 0)?.value;
   const highest = ordered.at(descending ? 0 : -1)?.value;
+  let percentAnswer;
+  if (percentGap && ready) {
+    if (!comparable || entries.length !== 2) {
+      percentAnswer = "A percentage difference needs two comparable figures for the same period with complete coverage.";
+    } else {
+      const [a, b] = entries;
+      const baseline = (percentGap === "higher" ? a.value! <= b.value! : a.value! >= b.value!) ? a : b;
+      const other = baseline === a ? b : a;
+      if (baseline.value! <= 0) percentAnswer = "The baseline for " + label(baseline.place) + " is zero or negative, so a relative percentage would be misleading.";
+      else {
+        const percent = Math.abs(other.value! - baseline.value!) / baseline.value! * 100;
+        const formatted = percent.toLocaleString("en-US", {maximumFractionDigits: 2});
+        percentAnswer = percent === 0 ? "The percentage difference is 0%." :
+          label(other.place) + " is " + (formatted === "0" ? "less than 0.01" : formatted) + "% " + percentGap + " than " + label(baseline.place) + ".";
+        percentAnswer += " The baseline is " + label(baseline.place) + " (" + baseline.row!.text + ").";
+      }
+    }
+  }
   const periods = trend ? [...new Set([trend.from, trend.to].filter(Boolean))] : year ? [year] : [];
   const displayed = canOrder && query.sort ? ordered : entries;
   const showSources = topic === "sources";
@@ -210,6 +230,7 @@ function CountyFigures({
           </button>
         </>
       )}
+      {percentAnswer && <p>{percentAnswer}</p>}
       {!query.trend && summary && <p>{summary}</p>}
       {annualRent && ready && (comparable && rows.length === 2 && measure.key === "median-gross-rent" ? (
         <p>The difference over 12 months is {formatAtlasValue(highest! - lowest!, "currency")} × 12 = <strong>{formatAtlasValue((highest! - lowest!) * 12, "currency")}</strong>, using the two published monthly rents.</p>
@@ -316,6 +337,7 @@ export function FetchCountyComparison({
   chooseResult,
   topic,
   reportCommonYear,
+  percentGap,
   annualRent,
   showAnnualRent,
   retryRanking,
@@ -327,6 +349,7 @@ export function FetchCountyComparison({
   choices?: ResultChoices;
   chooseResult: (place: ComparisonPlace) => void;
   topic?: FigureTopic;
+  percentGap?: "higher" | "lower";
   annualRent?: boolean;
   showAnnualRent: () => void;
   retryRanking?: () => void;
@@ -430,6 +453,7 @@ export function FetchCountyComparison({
         <CountyFigures
           key={query.measure.key}
           topic={topic}
+          percentGap={percentGap}
           annualRent={annualRent}
           showAnnualRent={showAnnualRent}
           retryRanking={retryRanking}

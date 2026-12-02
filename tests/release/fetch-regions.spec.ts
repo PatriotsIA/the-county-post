@@ -25,6 +25,9 @@ test("regional membership, source boundaries and ranked county figures work from
   await expect(d.getByText("All 4 county editions in Rio Grande Valley are also in South Texas.")).toBeVisible();
   await d.getByRole("button",{name:"In both regions (4)"}).click();
   await expect(d.getByRole("button",{name:"Starr County, TX"})).toBeVisible();
+  await ask("Compare the median rent of South Texas and the Texas Panhandle");
+  await expect(d.getByText(/Averaging the county medians/)).toBeVisible();
+  await expect(d.getByRole("button", {name: "See county figures for Texas Panhandle"})).toBeVisible();
   await ask("What counties are in the Panhandle?");
   await expect(d.getByRole("heading",{name:"Which region do you mean?"})).toBeVisible();
   await ask("Oklahoma");
@@ -68,4 +71,58 @@ test("an edition can find its overlapping definitions, and a town keeps its weat
   await expect(d.getByRole("button",{name:"Texas High Plains",exact:true})).toBeVisible();
   await input.fill("Weather in Panhandle, Texas?");await input.press("Enter");
   await expect(d.locator('a[href="/texas/carson/weather"]').first()).toBeVisible();
+});
+
+test("a region qualifies the named counties and a percentage follow-up keeps their year", async ({ page }) => {
+  const values: Record<string, [string, number]> = {potter: ["48375", 150], randall: ["48381", 100], lubbock: ["48303", 200]};
+  await page.route("**/v1/counties/*/*/economic-data", route => {
+    const slug = new URL(route.request().url()).pathname.split("/")[4];
+    const [fips, value] = values[slug] || ["", 1];
+    return route.fulfill({json: {county: {fips}, metrics: [{key: "gross-domestic-product", source: "BEA", seriesUrl: "https://fred.stlouisfed.org/", units: "Dollars", frequency: "Annual", valueKind: "currency", latest: {date: "2023-01-01", value}, observations: []}]}});
+  });
+  await page.goto("/ohio");
+  await page.getByRole("button", {name: "Ask Fetch", exact: true}).click();
+  const d = page.getByRole("dialog");
+  const input = d.getByRole("textbox", {name: "Ask Fetch a question"});
+  async function ask(q: string) { await input.fill(q); await input.press("Enter"); }
+  const rows = d.locator("a[data-fetch-result]");
+  await ask("Compare GDP for Potter and Randall counties in the Texas Panhandle in 2023");
+  await expect(rows).toHaveText(["Open Potter County data", "Open Randall County data"]);
+  await ask("How much higher is that in percent?");
+  await expect(d.getByText(/Potter County, TX is 50% higher than Randall County, TX/)).toBeVisible();
+  await expect(d.getByRole("heading", {name: /GDP in current dollars · 2023/})).toBeVisible();
+  await ask("What percent lower is it?");
+  await expect(d.getByText(/Randall County, TX is 33.33% lower than Potter County, TX/)).toBeVisible();
+  await ask("Which has the highest GDP, Potter, Randall or Lubbock counties in the Texas Panhandle in 2023?");
+  await expect(rows).toHaveText(["Open Potter County data", "Open Randall County data", "Open Lubbock County data"]);
+  await expect(d.getByText(/Lubbock County, TX falls outside this definition/)).toBeVisible();
+  await d.getByRole("button", {name: /Compare only the 2 counties/}).click();
+  await expect(rows).toHaveText(["Open Potter County data", "Open Randall County data"]);
+  await ask("In the Texas Panhandle, compare GDP for Potter and Randall counties in 2023");
+  await expect(rows).toHaveText(["Open Potter County data", "Open Randall County data"]);
+  await ask("Compare GDP for Fictionville, Potter and Randall counties in the Texas Panhandle in 2023");
+  await expect(d.getByText(/Which place did you mean by “Fictionville”/)).toBeVisible();
+  await expect(rows).toHaveText(["Open Potter County data", "Open Randall County data"]);
+  await expect(d.getByText(/highest published figure/i)).toHaveCount(0);
+  await ask("Which counties are in the Texas Panhandle?");
+  await ask("Compare GDP for Potter and Randall counties in 2023");
+  await expect(rows).toHaveText(["Open Potter County data", "Open Randall County data"]);
+});
+
+test("short replies narrow the metro and complete a county's reverse region lookup", async ({page}) => {
+  await page.goto("/");
+  await page.getByRole("button", {name:"Ask Fetch", exact:true}).click();
+  const d = page.getByRole("dialog");
+  const input = d.getByRole("textbox", {name:"Ask Fetch a question"});
+  async function ask(q: string) { await input.fill(q); await input.press("Enter"); }
+  await ask("Which counties are in the Seattle metro area?");
+  await ask("Just King and Pierce counties, please");
+  await expect(d.getByRole("button", {name:"Change place 1 · King County, WA"})).toBeVisible();
+  await expect(d.getByRole("button", {name:"Change place 2 · Pierce County, WA"})).toBeVisible();
+  await expect(d.getByRole("button", {name:/Change place .*Snohomish/})).toHaveCount(0);
+  await ask("What regions is Washington County in?");
+  await expect(d.getByRole("button", {name:"Washington County, OR"})).toBeVisible();
+  await ask("The one in Oregon");
+  await expect(d.getByRole("heading", {name:"Regions containing Washington County, OR"})).toBeVisible();
+  await expect(d.getByRole("button", {name:/Portland-Vancouver-Hillsboro/})).toBeVisible();
 });
