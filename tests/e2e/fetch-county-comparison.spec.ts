@@ -836,6 +836,11 @@ test("causal questions retain the selected places, evidence and reporting year",
   await ask(page, "What caused the difference in 2020 GDP between Potter and Randall counties in Texas?");
   await expect(evidence).toBeVisible();
   await expect(d.getByText(/Randall County, TX has the higher published figure by \$800,000/)).toBeVisible();
+  await ask(page, "Highest first");
+  await expect(d.locator("a[data-fetch-result]")).toHaveText(["Open Randall County data", "Open Potter County data"]);
+  await ask(page, "Lowest first, please");
+  await expect(d.locator("a[data-fetch-result]")).toHaveText(["Open Potter County data", "Open Randall County data"]);
+  await ask(page, "Why is that?");
   await d.getByRole("button", {name:"Check source records"}).click();
   const sources = d.getByRole("region", {name:"Sources for GDP in current dollars in 2020"});
   await expect(sources.getByRole("link")).toHaveCount(2);

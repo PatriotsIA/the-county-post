@@ -1130,7 +1130,7 @@ export default function FetchGuide({
             ? "There’s no single ranked result for that request. Check the comparison below or open a county’s data link."
             : "I need a displayed, comparable result for that choice. Check the figures and their periods below.";
         }
-        setView({ mode: "compareCounties", choices, annualRent, retryRanking, query: { ...query, sort: sort || query.sort, rank: sort || query.rank, guidance } });
+        setView({ mode: "compareCounties", regionalSource: view.regionalSource, choices, annualRent, retryRanking, query: { ...query, sort: sort || query.sort, rank: sort || query.rank, guidance } });
         return;
       }
     }
