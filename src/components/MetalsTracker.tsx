@@ -43,9 +43,9 @@ export function MetalsTracker() {
           <button className="itm-button itm-button-light" type="button" disabled={status === "loading"} onClick={refresh}>{status === "loading" ? "Checking…" : "Refresh prices"}</button>
         </div>
       </header>
-      <p className="itm-price-notice"><strong>Spot reference prices · USD per troy ounce.</strong> Estimates exclude dealer premiums, fees and taxes. For ITM’s retail quotes and product availability, <a href={itmTrading.websiteUrl} target="_blank" rel="noreferrer sponsored">visit ITM Trading</a>.</p>
+      <p className="itm-price-notice"><strong>Spot reference prices · USD per troy ounce.</strong> Estimates exclude dealer premiums, fees and taxes. For ITM’s retail quotes and product availability, <a href={itmTrading.inquiryUrl} target="_blank" rel="noreferrer sponsored">visit ITM Trading</a>.</p>
       {status === "loading" && !ticker ? <LoadingIndicator label="Loading precious metal spot prices…" /> : null}
-      {status === "error" && !ticker ? <p role="alert" className="itm-status">Prices are unavailable right now. Try Refresh prices, or contact ITM for a quote.</p> : null}
+      {status === "error" && !ticker ? <p role="alert" className="itm-status">Prices are unavailable right now. Try Refresh prices, or <a href={itmTrading.inquiryUrl} target="_blank" rel="noreferrer sponsored">contact ITM for a quote</a>.</p> : null}
       {cached ? <p role="status" className="itm-status">Showing the last available spot quotes with their original timestamps. Prices may be delayed, or the market may be closed.</p> : null}
 
       <div className="itm-quote-grid">
@@ -85,7 +85,7 @@ export function MetalsTracker() {
           {!validAmount ? <p className="itm-small" role="status">Enter a quantity above zero and at most 1,000,000.</p> : null}
           <output className="itm-estimate" aria-live="polite"><span>{metals.find(metal => metal.key === selected)?.name} spot reference value</span><strong>{estimate !== undefined ? money(estimate) : "Unavailable"}</strong></output>
           <p className="itm-small">Excludes dealer premiums, collectible value, fees and taxes. This is a reference calculation, not a purchase or buyback quote. {cached ? "Uses the last available spot quotes." : ""}</p>
-          <a className="itm-text-link" href="#stan-roberts">Ask Stan about a product quote <span aria-hidden="true">→</span></a>
+          <a className="itm-text-link" href={itmTrading.inquiryUrl} target="_blank" rel="noreferrer sponsored">Ask Stan about a product quote <span aria-hidden="true">→</span></a>
         </section>
       </div>
       <details className="itm-methodology"><summary>How to read these prices</summary><p>Gold, silver, platinum and palladium are quoted in U.S. dollars per troy ounce. One troy ounce is 31.1034768 grams; gram and kilogram prices are calculated from that unit. Changes compare the latest quote with our previous saved quote, not a daily close or rolling 24-hour period.</p><p>Quote times are supplied by the provider and may pause over weekends and holidays. Last checked records when we fetched the prices; it does not make an older quote current. Retail coins and bars may trade above their metal value; collectible coins can also carry a numismatic premium.</p></details>

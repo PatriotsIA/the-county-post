@@ -307,7 +307,8 @@ test(`Stan's ${submission.slug} op-ed credits him and links both author buttons 
     if (submission.slug === "is-the-global-ai-bubble-popping") {
       await expect(paragraphs.nth(11)).toHaveText("Contagion appears to be spreading, and the bubble is a lot larger than previous cycles.");
     } else {
-      await expect(paragraphs.nth(12)).toContainText("Call or text Stan Roberts @ ITM Trading: 623-208-7493 (direct line)");
+      await expect(paragraphs.nth(12).getByRole("link", { name: "866-294-3487" })).toHaveAttribute("href", "tel:+18662943487");
+      await expect(paragraphs.nth(12).getByRole("link", { name: "contact Stan online" })).toHaveAttribute("href", "https://learn.itmtrading.com/countypost");
     }
     await expect(paragraphs.last().getByRole("link")).toHaveAttribute("href", submission.source);
     await expect(page.locator(".editorial-op-ed-author")).toContainText("ITM Trading, a sponsor of The County Post");

@@ -33,20 +33,19 @@ export function ItmTrading() {
         <h1 id="itm-title">ITM Trading</h1>
         <p>Meet Stan Roberts, a Senior Analyst at ITM Trading, and build a plan to protect your wealth and purchasing power with physical gold and silver.</p>
       </div>
-      <div className="itm-hero-brand"><img src={itmLogo} alt="ITM Trading" width="250" height="156" /><a href={itmTrading.websiteUrl} target="_blank" rel="noreferrer sponsored">Visit ITM Trading <span aria-hidden="true">↗</span></a></div>
+      <div className="itm-hero-brand"><img src={itmLogo} alt="ITM Trading" width="250" height="156" /><a href={itmTrading.inquiryUrl} target="_blank" rel="noreferrer sponsored">Visit ITM Trading <span aria-hidden="true">↗</span></a></div>
       <p className="itm-disclosure"><strong>ITM Trading is a sponsor of The County Post.</strong> This page introduces our sponsor and its services. Price data is provided separately by Gold-API.com.</p>
     </section>
     <nav className="itm-page-nav" aria-label="ITM Trading page sections"><a href="#stan-roberts">Meet Stan Roberts</a><a href="#stan-op-eds">Stan’s Op-Eds</a><a href="#stan-team">Stan’s Team</a><a href="#metal-prices">Metal prices</a><a href="#about-itm">About ITM</a><a href="#itm-videos">Videos &amp; education</a></nav>
 
     <section id="stan-roberts" className="card itm-contact" aria-labelledby="itm-stan-title">
-      <div className="itm-profile"><p className="kicker">Your contact at ITM Trading</p><h2 id="itm-stan-title">Stan Roberts</h2><p className="itm-role">{itmTrading.title} · ITM Trading</p><p>Stan will walk through your savings and retirement picture with you, answer your questions and explain how physical gold and silver fit into a long-term wealth protection plan.</p><p>Text or call Stan directly, email him, or choose a day and time for a 30-minute appointment. <strong>Mention The County Post when you connect.</strong></p></div>
+      <div className="itm-profile"><p className="kicker">Your contact at ITM Trading</p><h2 id="itm-stan-title">Stan Roberts</h2><p className="itm-role">{itmTrading.title} · ITM Trading</p><p>Stan will walk through your savings and retirement picture with you, answer your questions and explain how physical gold and silver fit into a long-term wealth protection plan.</p><p><strong>Mention The County Post when you connect.</strong></p></div>
       <div className="itm-contact-details">
-        <p className="kicker itm-contact-title"><span className="itm-call-label">Call</span> or <span className="itm-text-label">Text</span> Stan Directly</p>
+        <p className="kicker itm-contact-title">Call ITM toll-free</p>
         <a className="itm-phone" href={itmTrading.phoneHref}>{itmTrading.phone}</a>
         <StanContactActions />
         <a href={itmTrading.emailHref}>{itmTrading.email}</a>
-        <a className="itm-button itm-button-light" href={itmTrading.appointmentUrl} target="_blank" rel="noreferrer sponsored">Book 30 minutes with Stan <span aria-hidden="true">↗</span></a>
-        <p className="itm-small">Choose an appointment time online through Calendly.</p>
+        <a className="itm-button itm-button-light" href={itmTrading.inquiryUrl} target="_blank" rel="noreferrer sponsored">Contact ITM online <span aria-hidden="true">↗</span></a>
         <p className="itm-small">ITM office hours: Monday–Friday, 10am - 7pm EST (7am - 4pm PST).<br />11201 N Tatum Blvd, Suite 250<br />Phoenix, AZ 85028 · By appointment.</p>
       </div>
     </section>
@@ -79,17 +78,17 @@ export function ItmTrading() {
     </section>
 
     <div className="itm-resource-grid">
-      <a href="#stan-roberts" className="itm-strategy-card"><span className="kicker">Education &amp; planning</span><h3>Learn about ITM’s approach</h3><img className="itm-wealth-shield" src={wealthShield} alt="ITM Trading Wealth Shield: Sustained Living, Wealth Protection, Opportunity Positioning, and Legacy Building" width="719" height="719" loading="lazy" /><p>Talk with Stan about ITM’s Wealth Shield™ approach to precious metals and financial preparedness.</p><span>Contact Stan about the strategy →</span></a>
-      <a href="#stan-roberts"><span className="kicker">Retirement accounts</span><h3>Precious-metals IRAs</h3><div className="itm-learn"><p>Learn About:</p><ul>{iraTopics.map(topic => <li key={topic}>{topic}</li>)}</ul></div><span>Ask Stan about IRAs →</span></a>
+      <a href={itmTrading.inquiryUrl} target="_blank" rel="noreferrer sponsored" className="itm-strategy-card"><span className="kicker">Education &amp; planning</span><h3>Learn about ITM’s approach</h3><img className="itm-wealth-shield" src={wealthShield} alt="ITM Trading Wealth Shield: Sustained Living, Wealth Protection, Opportunity Positioning, and Legacy Building" width="719" height="719" loading="lazy" /><p>Talk with Stan about ITM’s Wealth Shield™ approach to precious metals and financial preparedness.</p><span>Contact Stan about the strategy →</span></a>
+      <a href={itmTrading.inquiryUrl} target="_blank" rel="noreferrer sponsored"><span className="kicker">Retirement accounts</span><h3>Precious-metals IRAs</h3><div className="itm-learn"><p>Learn About:</p><ul>{iraTopics.map(topic => <li key={topic}>{topic}</li>)}</ul></div><span>Ask Stan about IRAs →</span></a>
     </div>
 
     <section id="itm-videos" className="itm-education" aria-labelledby="itm-videos-title">
       <header className="itm-section-heading"><div><p className="kicker">ITM Trading video desk</p><h2 id="itm-videos-title">Videos &amp; education</h2></div></header>
       <div className="itm-education-contact">
-        <div><p className="itm-education-copy">Contact Stan and his team for highly educational, informational videos.</p><a className="itm-text-link" href="#stan-roberts">Contact Stan <span aria-hidden="true">→</span></a></div>
-        <div><StanContactActions /><p className="itm-small itm-direct-line">Stan’s direct line: {itmTrading.phone}</p></div>
+        <div><p className="itm-education-copy">Contact Stan and his team for highly educational, informational videos.</p><a className="itm-text-link" href={itmTrading.inquiryUrl} target="_blank" rel="noreferrer sponsored">Contact Stan <span aria-hidden="true">→</span></a></div>
+        <div><StanContactActions /><p className="itm-small itm-direct-line">ITM toll-free: <a href={itmTrading.phoneHref}>{itmTrading.phone}</a></p></div>
       </div>
     </section>
-    <p className="itm-page-note">Company information supplied by ITM Trading, with office details from its <a href={itmTrading.contactUrl} target="_blank" rel="noreferrer sponsored">Contact page</a>. Stan’s profile updated October 6, 2026; team contacts updated October 12, 2026; page copy updated November 6, 2026. Educational information, prices, and product values are subject to change. Contact Stan at ITM Trading for current terms and quotes.</p>
+    <p className="itm-page-note">Company and office information supplied by ITM Trading. Stan’s profile updated October 6, 2026; team contacts updated October 12, 2026; contact information updated December 2, 2026. Educational information, prices, and product values are subject to change. <a href={itmTrading.inquiryUrl} target="_blank" rel="noreferrer sponsored">Contact Stan at ITM Trading</a> for current terms and quotes.</p>
   </div>;
 }

@@ -1,5 +1,5 @@
 import type { NewsFeedItem } from "../lib/news-api";
-import { ITM_TRADING_PATH } from "./itm-trading";
+import { itmTrading, ITM_TRADING_PATH } from "./itm-trading";
 import { midtermsPressRelease } from "./midterms-press-release";
 
 export type CountyPostOpEd = {
@@ -310,7 +310,7 @@ export const stockMarketWipeoutOpEd = {
     "- With Democrats now controlling Congress, AI companies could face tougher restrictions, rising borrowing costs and less political support if their projects run into serious financial trouble.",
     "- If these problems continue, some projects could face defaults, potentially triggering even more selling across AI stocks and bonds.",
     "(One of my colleagues texted a reminder that AI and Chip stocks lost approx. $5 trillion in October....",
-    "Time to seriously consider protecting what you do have. Call or text Stan Roberts @ ITM Trading: 623-208-7493 (direct line)",
+    `Time to seriously consider protecting what you do have. Call Stan Roberts @ ITM Trading toll-free at [${itmTrading.phone}](${itmTrading.phoneHref}) or [contact Stan online](${itmTrading.inquiryUrl}).`,
     "[https://x.com/macropaperr/status/2118440694738198547?s=19](https://x.com/macropaperr/status/2118440694738198547?s=19)",
   ],
   authorBio: "Stan Roberts is a Senior Analyst at ITM Trading, a sponsor of The County Post. The views expressed in this column are those of the author.",

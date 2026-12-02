@@ -59,12 +59,12 @@ test("editions and ITM tools share the same spot prices and browser cache", asyn
   await expect(page.locator('.itm-disclosure').first()).toContainText("ITM Trading is a sponsor of The County Post");
   await expect(page.locator('.itm-role')).toHaveText("Senior Analyst · ITM Trading");
   await expect(page.locator('.itm-contact-details')).toContainText("ITM office hours: Monday–Friday, 10am - 7pm EST (7am - 4pm PST).");
-  await expect(page.locator('#stan-roberts').getByRole("link", { name: "623-208-7493", exact: true })).toHaveAttribute("href", "tel:+16232087493");
+  await expect(page.locator('#stan-roberts').getByRole("link", { name: "866-294-3487", exact: true })).toHaveAttribute("href", "tel:+18662943487");
   await expect(page.getByRole("link", { name: "stanr@itmtrading.com", exact: true })).toHaveAttribute("href", "mailto:stanr@itmtrading.com?subject=The%20County%20Post%20inquiry");
   for (const [name, email] of [["Fernando Grijalva", "fernando@itmtrading.com"], ["Keely Caul", "keelyc@itmtrading.com"], ["Nate Batiste", "nathanb@itmtrading.com"]]) {
     await expect(page.locator('.itm-team-grid li').filter({ hasText: name }).getByRole('link', { name: email, exact: true })).toHaveAttribute('href', `mailto:${email}?subject=The%20County%20Post%20inquiry`);
   }
-  await expect(page.getByRole("link", { name: "Book 30 minutes with Stan" })).toHaveAttribute("href", "https://calendly.com/stanr-pt_i/30min?utm_source=countypost");
+  await expect(page.getByRole("link", { name: "Contact ITM online" })).toHaveAttribute("href", "https://learn.itmtrading.com/countypost");
   const graph = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent() || "{}");
   expect(graph["@graph"][0].sponsor.name).toBe("ITM Trading");
   expect(graph["@graph"][0].about.name).toBe("Stan Roberts");
@@ -147,7 +147,7 @@ test("malformed data never becomes a price or a calculation", async ({ page }) =
   await expect(page.getByRole("alert")).toContainText("Prices are unavailable");
   await expect(page.locator('.itm-price').first()).toHaveText("Unavailable");
   await expect(page.locator('.itm-estimate strong')).toHaveText("Unavailable");
-  await expect(page.getByRole("link", { name: "Book 30 minutes with Stan" })).toBeAttached();
+  await expect(page.getByRole("link", { name: "Contact ITM online" })).toBeAttached();
 });
 
 test("refresh clicks reuse the cached spot snapshot instead of multiplying requests", async ({ page }) => {
@@ -200,17 +200,16 @@ test("the phone layout shows sponsor contacts and flags older or stale spot quot
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole("link", { name: "Meet Stan Roberts", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Stan Roberts", exact: true })).toBeInViewport();
-  await expect(page.getByRole("link", { name: "Book 30 minutes with Stan" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Contact ITM online" })).toBeVisible();
   await page.locator('#stan-roberts').screenshot({ path: "test-results/itm-contact-mobile.png" });
 });
 
-test("ITM videos are hidden for now: the landing page invites readers to contact Stan, with a button to his contacts", async ({ page }) => {
+test("ITM videos are hidden for now: the landing page invites readers to contact Stan through the County Post referral page", async ({ page }) => {
   await page.goto("/itm-trading");
   await expect(page.locator('iframe[src*="youtube"]')).toHaveCount(0);
   await expect(page.locator("#itm-videos")).toContainText("Contact Stan and his team for highly educational, informational videos.");
   await expect(page.locator('a[href*="itmtrading.com/blog"]')).toHaveCount(0);
-  await page.locator("#itm-videos").getByRole("link", { name: "Contact Stan", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Stan Roberts", exact: true })).toBeInViewport();
+  await expect(page.locator("#itm-videos").getByRole("link", { name: "Contact Stan", exact: true })).toHaveAttribute("href", "https://learn.itmtrading.com/countypost");
   for (const path of ["/topics/economy-markets", "/texas/economy-markets", "/texas/randall/economy-markets"]) {
     await page.goto(path);
     await expect(page.locator("h1, h2").first()).toBeAttached();
@@ -231,7 +230,7 @@ test("Stan's contact areas put red text links before blue call links across scre
       const call = group.getByRole("link", { name: "Call Stan", exact: true });
       await expect(group.locator("a").first()).toHaveAttribute("href", "sms:+16232087493");
       await expect(text).toHaveAttribute("href", "sms:+16232087493");
-      await expect(call).toHaveAttribute("href", "tel:+16232087493");
+      await expect(call).toHaveAttribute("href", "tel:+18662943487");
       await expect(text).toHaveCSS("background-color", "rgb(168, 25, 29)");
       await expect(call).toHaveCSS("background-color", "rgb(18, 60, 115)");
       await text.focus();
@@ -285,7 +284,7 @@ test("Stan's op-ed section contains only his articles, newest first, on desktop 
   }
 });
 
-test("ITM resources keep readers with Stan while inquiry pages are deferred", async ({ page }) => {
+test("ITM resource inquiries open the County Post referral page", async ({ page }) => {
   await page.goto("/itm-trading");
   for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: 900 });
@@ -294,17 +293,15 @@ test("ITM resources keep readers with Stan while inquiry pages are deferred", as
     await expect(page.getByRole("heading", { name: "Explore gold & silver" })).toHaveCount(0);
     await expect(page.locator(".itm-page form")).toHaveCount(0);
     const strategy = page.getByRole("link", { name: /Learn about ITM’s approach/ });
-    await expect(strategy).toHaveAttribute("href", "#stan-roberts");
+    await expect(strategy).toHaveAttribute("href", "https://learn.itmtrading.com/countypost");
     const image = strategy.getByRole("img");
     await image.scrollIntoViewIfNeeded();
-    await image.evaluate((element: HTMLImageElement) => element.decode());
-    expect(await image.evaluate((element: HTMLImageElement) => [element.naturalWidth, element.naturalHeight])).toEqual([719, 719]);
-    await strategy.click();
-    await expect(page).toHaveURL(/#stan-roberts$/);
+    await expect.poll(() => image.evaluate((element: HTMLImageElement) => [element.naturalWidth, element.naturalHeight])).toEqual([719, 719]);
+    await expect(strategy).toHaveAttribute("rel", /sponsored/);
     await expect(page.getByRole("heading", { name: "Stan Roberts", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Ask Stan about a product quote/ })).toHaveAttribute("href", "#stan-roberts");
+    await expect(page.getByRole("link", { name: /Ask Stan about a product quote/ })).toHaveAttribute("href", "https://learn.itmtrading.com/countypost");
     const ira = page.getByRole("link", { name: /Precious-metals IRAs.*Ask Stan about IRAs/ });
-    await expect(ira).toHaveAttribute("href", "#stan-roberts");
+    await expect(ira).toHaveAttribute("href", "https://learn.itmtrading.com/countypost");
     await expect(ira.getByRole("listitem")).toHaveText([
       "Rolling Over Retirement Accounts to Precious Metals IRAs",
       "Benefits/Advantages of Holding Physical Metals",

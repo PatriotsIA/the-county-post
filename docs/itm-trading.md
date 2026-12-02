@@ -10,6 +10,12 @@ The sponsor page uses the full County Post masthead, global primary navigation,
 and national desk navigation, including the shared mobile menu. Its sponsor
 content and spot-price tools remain below the global header.
 
+## County Post inquiry page and toll-free calls — December 2, 2026
+
+Online inquiries now use https://learn.itmtrading.com/countypost. The sponsor
+page and the call invitation in Stan’s stock-market op-ed use 866-294-3487
+for voice calls. The Text Stan buttons use his existing SMS line.
+
 ## Red and blue styling and direct texting — November 6, 2026
 
 The page uses the homepage's navy and red palette: a navy hero with white type,

@@ -1,23 +1,21 @@
 export const ITM_TRADING_PATH = "/itm-trading";
 export const ITM_TRADING_TITLE = "ITM Trading & Metal Prices";
-export const ITM_TRADING_DESCRIPTION = "Connect with ITM Trading Senior Analyst Stan Roberts and his team, book an appointment, and follow gold, silver, platinum and palladium spot prices.";
+export const ITM_TRADING_DESCRIPTION = "Connect with ITM Trading Senior Analyst Stan Roberts and his team, request information, and follow gold, silver, platinum and palladium spot prices.";
 
-// Stan's title, direct contacts, appointment link, and team supplied by the sponsor brief, October 6, 2026.
+// ITM supplied the County Post inquiry page and toll-free voice line on December 2, 2026.
 export const itmTrading = {
-  // Organization identity; use websiteUrl for outbound reader links.
+  // Organization identity; use inquiryUrl for reader inquiries.
   url: "https://www.itmtrading.com/",
-  websiteUrl: "https://www.itmtrading.com/?utm_source=countypost",
+  inquiryUrl: "https://learn.itmtrading.com/countypost",
   // aboutUrl and iraUrl are unlinked for now at the sponsor's request (October 20, 2026); blogUrl since October 22, 2026.
   aboutUrl: "https://www.itmtrading.com/about?utm_source=countypost",
-  contactUrl: "https://www.itmtrading.com/contactus?utm_source=countypost",
   productsUrl: "https://www.itmtrading.com/products?utm_source=countypost",
   strategyUrl: "https://www.itmtrading.com/strategy?utm_source=countypost",
   iraUrl: "https://www.itmtrading.com/ira?utm_source=countypost",
   blogUrl: "https://www.itmtrading.com/blog/?utm_source=countypost",
-  appointmentUrl: "https://calendly.com/stanr-pt_i/30min?utm_source=countypost",
   title: "Senior Analyst",
-  phone: "623-208-7493",
-  phoneHref: "tel:+16232087493",
+  phone: "866-294-3487",
+  phoneHref: "tel:+18662943487",
   smsHref: "sms:+16232087493",
   email: "stanr@itmtrading.com",
   emailHref: "mailto:stanr@itmtrading.com?subject=The%20County%20Post%20inquiry",

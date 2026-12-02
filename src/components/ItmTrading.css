@@ -18,8 +18,6 @@
 .itm-contact-actions .itm-button { min-height: 54px; font-size: 14px; letter-spacing: .02em; }
 .itm-button-text { background: var(--news-red); border-color: var(--news-red-dark); }
 .itm-button-text:hover { background: var(--news-red-dark); }
-.itm-call-label { color: var(--news-blue); }
-.itm-text-label { color: var(--news-red); }
 .itm-button-light { background: var(--panel); border-color: var(--border); color: var(--ink); }
 .itm-button-light:hover { background: var(--panel-soft); }
 .itm-button:disabled { opacity: .65; cursor: wait; }
