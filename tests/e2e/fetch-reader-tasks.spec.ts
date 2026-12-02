@@ -757,11 +757,12 @@ test("everyday news terms retrieve the published story and preserve the county w
 test("place correction keeps the other selections and the requested year", async ({ page }) => {
   const d = await open(page);
   await ask(page, "Compare rent in Potter County, Texas and Randall County, Texas in 2020");
-  await expect(d.getByRole("button", { name: "Change place 1 · Potter County, TX" })).toBeVisible();
+  await expect(d.getByRole("region", { name: "Potter County, TX" })).toBeVisible();
   await ask(page, "No, I meant Potter County in Pennsylvania");
-  await expect(d.getByRole("button", { name: "Change place 1 · Potter County, PA" })).toBeVisible();
-  await expect(d.getByRole("button", { name: "Change place 2 · Randall County, TX" })).toBeVisible();
+  await expect(d.getByRole("region", { name: "Potter County, PA" })).toBeVisible();
+  await expect(d.getByRole("region", { name: "Randall County, TX" })).toBeVisible();
   await expect(d.getByRole("heading", { name: /Median monthly gross rent.*2020/ })).toBeVisible();
+  await d.getByText("Edit comparison", {exact: true}).click();
   await d.getByRole("button", { name: /Change place 1/ }).click();
   await expect(d.getByRole("combobox", { name: "State 1", exact: true })).toBeFocused();
 });

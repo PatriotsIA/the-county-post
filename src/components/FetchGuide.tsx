@@ -44,7 +44,8 @@ import { comparisonQuestion, explicitStateList, type Comparison } from "../lib/f
 import { asksForGDPTotal, addCountiesToStateComparison, countyComparisonQuestion, countyJurisdictionWord, countyMeasures, regionalCountyComparison, linkedComparisonResults, placeLabel, type CountyComparison } from "../lib/fetch-county-comparison";
 import { FetchCountyComparison } from "./FetchCountyComparison";
 import { FetchStateComparison } from "./FetchStateComparison";
-import { fetchRegions, findFetchRegions, regionsInState, type FetchRegion } from "../lib/fetch-regions";
+import { fetchRegions, findFetchRegions, regionOverviewRequest, regionMembershipRequest, regionsInState, type FetchRegion } from "../lib/fetch-regions";
+import { FetchRegionStatistics } from "./FetchRegionStatistics";
 import { FetchRegionDirectory, FetchRegionOverlap } from "./FetchRegionDirectory";
 import { FetchDirectory } from "./FetchDirectory";
 import collie from "../assets/fetch-collie.webp";
@@ -94,7 +95,7 @@ export type FetchView =
   | { mode: "cityCrime"; choices: CityArea[][]; question: string }
   | { mode: "regionCounty"; matches: CountySite[]; prompt: string }
   | { mode: "regionOverlap"; left: string; right: string; subject: string }
-  | { mode: "region"; ids: string[]; subject: string; state?: string; notice?: string }
+  | { mode: "region"; ids: string[]; subject: string; state?: string; notice?: string; statistics?: boolean; year?: string }
   | { mode: "browse" }
   | { mode: "compare"; query: Comparison; topic?: FigureTopic }
   | { mode: "compareCounties"; query: CountyComparison; regionalSource?: string; topic?: FigureTopic; annualRent?: boolean; percentGap?: "higher" | "lower"; choices?: ResultChoices; retryRanking?: ResultRank }
@@ -853,6 +854,12 @@ export default function FetchGuide({
 
   function showRegion(region: FetchRegion, subject: string, abbr?: string, compare = false) {
     const members = region.counties.filter(c => !abbr || c.state.abbr === abbr);
+    const scope = states.find(s => s.abbr === abbr);
+    const subjectInScope = scope ? subject.replace(new RegExp("\\bin (?:" + scope.name + "|" + scope.abbr + ")$", "i"), "").trim() : subject;
+    if (!compare && regionOverviewRequest(subjectInScope)) {
+      setView({mode: "region", ids: [region.id], subject, state: abbr, statistics: true, year: subject.match(/\b(?:19|20)\d{2}\b/)?.[0]});
+      return;
+    }
     const membership = /^is (.+?) (?:part of|within|in)(?: the)?$/.exec(subject);
     let notice: string | undefined;
     if (membership) {
@@ -880,6 +887,10 @@ export default function FetchGuide({
       }
       const plainGDP = /^(?:(?:what(?: is| was| s)?|show(?: me)?) )?(?:the )?(?:real |nominal )?(?:gdp|gross domestic product)(?: (?:of|in|for|the|region|area|(?:19|20)\d{2}))*[?.!]*$/i.test(subject.trim());
       const totalGDP = asksForGDPTotal(subject) || plainGDP;
+      if (plainGDP && !/\breal\b/i.test(subject) && (region.missing?.length || members.length > 60)) {
+        setView({mode: "region", ids: [region.id], subject, state: abbr, statistics: true, year: subject.match(/\b(?:19|20)\d{2}\b/)?.[0]});
+        return;
+      }
       if (totalGDP && region.missing?.length) notice = "A total needs a GDP record for every part of this boundary. Some areas use different reporting boundaries.";
       const hasMeasure = countyMeasures.some(m => m.pattern.test(subject));
       const rankCounties = /\b(?:compar\w*|rank\w*|highest|lowest|most|least|cheapest|fastest|by county|each county)\b/i.test(subject);
@@ -966,16 +977,28 @@ export default function FetchGuide({
       const replyState = getExactSearchState(text.replace(/^(?:only|just|in) /i, "").replace(/[.!?]+$/, ""));
       if (replyState) {
         const scoped = choices.filter(r => r.counties.some(c => c.state === replyState));
+        if (scoped.length === 1 && view.statistics) { setView({...view, state: replyState.abbr}); return true; }
         if (scoped.length === 1) { showRegion(scoped[0], view.subject, choices.length === 1 ? replyState.abbr : undefined); return true; }
       }
       if (choices.length === 1) {
         const region = choices[0];
         if (compareNamedRegionCounties(region, text, view.state, true)) return true;
+        if (view.statistics) {
+          const question = text.toLowerCase().replace(/[?!.,’']/g, "").trim();
+          if (regionMembershipRequest(question)) {
+            showRegion(region, "which counties are included", view.state);
+            return true;
+          }
+          if (regionOverviewRequest(question, true)) {
+            setView({...view, year: question.match(/\b(?:19|20)\d{2}\b/)?.[0] ?? (/latest|current/.test(question) ? undefined : view.year)});
+            return true;
+          }
+        }
         const membership = /^is (.+?) (?:included|in (?:it|this region|that region)|part of (?:it|this region|that region))[?!.]*$/i.exec(text);
         if (membership) { showRegion(region, "is " + membership[1] + " in", view.state); return true; }
         const name = text.replace(/^(?:open|take me to|show me) /i, "").replace(/[.!?]+$/, "");
         const matches = region.counties.filter(c => (!view.state || c.state.abbr === view.state) && namesCounty(name, c));
-        if (matches.length === 1) { openRegionalCounty(matches[0], view.subject); return true; }
+        if (matches.length === 1) { openRegionalCounty(matches[0], view.statistics ? "county data" : view.subject); return true; }
         const localSubject = text.replace(/\b(?:for|in|of) (?:these|those|the selected) (?:\w+ )?counties\b/gi, "");
         if (countyMeasures.some(m => m.pattern.test(text)) && !formalCountyReference(localSubject) &&
             !/\b(?:in|for|versus|vs|between|against)\s+[A-Za-z]/i.test(localSubject)) {
@@ -1136,7 +1159,7 @@ export default function FetchGuide({
     }
     const offer = commonYearOffer.current;
     if (view.mode === "compareCounties" && view.topic !== "sources" && offer?.query === view.query && acceptsComparisonOffer(question)) {
-      setView({ mode: "compareCounties", query: { ...view.query, year: offer.year } });
+      setView({ mode: "compareCounties", regionalSource: view.regionalSource, query: { ...view.query, year: offer.year } });
       return;
     }
     // A conversational "okay" is also a town in Oklahoma. Keep the answer on
@@ -1146,7 +1169,7 @@ export default function FetchGuide({
          (view.mode === "compareCounties" && !view.query.alternative && view.query.slots.every(slot => slot.county || slot.statewide)))) {
       const guidance = "You can ask for another measure, add a place, or check the sources for this comparison.";
       if (view.mode === "compare") setView({ mode: "compare", query: { ...view.query, guidance } });
-      else setView({ mode: "compareCounties", query: { ...view.query, guidance } });
+      else setView({ mode: "compareCounties", regionalSource: view.regionalSource, query: { ...view.query, guidance } });
       return;
     }
     if ((view.mode === "compare" && view.query.metrics.length && view.query.places.length) ||
@@ -1780,6 +1803,7 @@ export default function FetchGuide({
               explore={r => showRegion(r, view.subject)} openCounty={c => openRegionalCounty(c, "")} />}
             {view.mode === "region" && (view.ids.length === 1 ? (() => {
               const region = fetchRegions.get(view.ids[0])!;
+              if (view.statistics) return <FetchRegionStatistics region={region} state={view.state} year={view.year} />;
               const n = region.counties.filter(c => !view.state || c.state.abbr === view.state).length;
               return <FetchRegionDirectory key={region.id + (view.state || "")} region={region} state={view.state}
                 onState={abbr => showRegion(region, view.subject, abbr || undefined)}
@@ -2088,6 +2112,7 @@ export default function FetchGuide({
                   view.query.slots.every(slot => slot.county)} />}
             {(open || keepResults) && view.mode === "compareCounties" && (
               <FetchCountyComparison
+                regional={!!view.regionalSource}
                 topic={view.topic}
                 choices={view.choices}
                 retryRanking={view.retryRanking ? () => ask(rankQuestions[view.retryRanking!]) : undefined}

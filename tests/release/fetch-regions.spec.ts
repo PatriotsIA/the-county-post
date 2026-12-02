@@ -117,9 +117,8 @@ test("short replies narrow the metro and complete a county's reverse region look
   async function ask(q: string) { await input.fill(q); await input.press("Enter"); }
   await ask("Which counties are in the Seattle metro area?");
   await ask("Just King and Pierce counties, please");
-  await expect(d.getByRole("button", {name:"Change place 1 · King County, WA"})).toBeVisible();
-  await expect(d.getByRole("button", {name:"Change place 2 · Pierce County, WA"})).toBeVisible();
-  await expect(d.getByRole("button", {name:/Change place .*Snohomish/})).toHaveCount(0);
+  await expect(d.getByText(/King County, WA and Pierce County, WA.*What would you like to compare/)).toBeVisible();
+  await expect(d.getByRole("combobox")).toHaveCount(0);
   await ask("What regions is Washington County in?");
   await expect(d.getByRole("button", {name:"Washington County, OR"})).toBeVisible();
   await ask("The one in Oregon");
@@ -201,4 +200,67 @@ test("a county record with another series ID prevents a partial regional total",
   await input.fill("What was the combined GDP of the Oklahoma Panhandle in 2023?");await input.press("Enter");
   await expect(d.getByText(/^Combined GDP is unavailable/)).toContainText("Texas County, OK");
   await expect(d.getByText(/^Combined GDP for/)).toHaveCount(0);
+});
+
+test("regional statistics answer directly and keep the boundary for typed follow-ups", async ({ page }) => {
+  await page.goto("/ohio");
+  await page.getByRole("button", { name: "Ask Fetch", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const answer = dialog.getByRole("region", { name: "Regional statistics" });
+  async function ask(text: string) {
+    const input = dialog.getByRole("textbox", { name: "Ask Fetch a question" });
+    await input.fill(text);
+    await input.press("Enter");
+  }
+  await ask("tell me stats about the Texas panhandle");
+  await expect(answer).toContainText("26 counties");
+  await expect(answer).toContainText("438,633 residents");
+  await expect(answer).toContainText("Up 1,493 residents (0.34%)");
+  await expect(answer).toContainText("$48,151,934,000 in current dollars");
+  await expect(answer.getByRole("link")).toHaveCount(3);
+  await expect(dialog.getByRole("combobox")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: /Change place|Add another place/ })).toHaveCount(0);
+  await ask("What about 2023?");
+  await expect(answer).toContainText("435,569 residents");
+  await ask("GDP?");
+  await expect(answer).toContainText("$48,088,370,000");
+  await ask("What about 2005?");
+  await expect(answer).toContainText("2020 through 2025");
+  await expect(answer).not.toContainText("residents");
+  await ask("Which counties are included?");
+  await expect(dialog.getByRole("button", { name: "Potter County, TX" })).toBeVisible();
+  await ask("Give me a regional overview of New England");
+  await expect(answer).toContainText("GDP, 2025");
+  await ask("Vermont");
+  await expect(answer).toContainText("644,663 residents");
+  await ask("Tell me about the Hartford metro area");
+  await expect(answer).toContainText("1,171,426 residents");
+  await expect(answer).toContainText("2 planning regions");
+});
+
+test("a saved regional answer keeps its year and a missing GDP never becomes a partial total", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Ask Fetch", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const input = dialog.getByRole("textbox", { name: "Ask Fetch a question" });
+  const answer = dialog.getByRole("region", { name: "Regional statistics" });
+  const question = "Texas Panhandle stats for 2024";
+  await input.fill(question);
+  await input.press("Enter");
+  await expect(answer).toContainText("437,140 residents");
+  await dialog.getByRole("button", { name: "Past chats" }).click();
+  await expect(dialog.getByRole("button", { name: question, exact: true })).toBeVisible();
+  await page.goto("/ohio");
+  await page.getByRole("button", { name: "Ask Fetch", exact: true }).click();
+  await dialog.getByRole("button", { name: "Continue last chat" }).click();
+  await expect(dialog.locator(".fetch-saved-answer").last()).toContainText("$48,143,962,000");
+  await input.fill("And population?");
+  await input.press("Enter");
+  await expect(answer).toContainText("437,140 residents");
+  await input.fill("Tell me stats about Appalachia");
+  await input.press("Enter");
+  await expect(answer).toContainText("residents");
+  await expect(answer).toContainText("BEA does not publish a separate GDP figure");
+  await expect(answer).not.toContainText("$");
+  await expect(dialog.getByRole("combobox")).toHaveCount(0);
 });

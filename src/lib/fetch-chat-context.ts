@@ -163,7 +163,7 @@ function viewFrom(v: unknown): FetchView {
     case "regionOverlap":
       return {mode: r.mode, ...fields({left: regionId, right: regionId, subject: string})(r)};
     case "region":
-      return { mode: r.mode, ...fields({ids: nonempty(regionId), subject: string, state: optional(string), notice: optional(string)})(r) };
+      return { mode: r.mode, ...fields({ids: nonempty(regionId), subject: string, state: optional(string), notice: optional(string), statistics: optional(bool), year: optional(string)})(r) };
     case "welcome":
     case "browse":
       return { mode: r.mode };

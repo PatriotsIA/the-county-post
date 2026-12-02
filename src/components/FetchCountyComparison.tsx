@@ -111,6 +111,7 @@ function combinedCountyGDP(places: ComparisonPlace[], rows: (CountyFigure | unde
 }
 
 function CountyFigures({
+  regional,
   places,
   measure,
   query,
@@ -127,6 +128,7 @@ function CountyFigures({
   showAnnualRent,
   retryRanking,
 }: {
+  regional?: boolean;
   topic?: FigureTopic;
   percentGap?: "higher" | "lower";
   annualRent?: boolean;
@@ -352,7 +354,7 @@ function CountyFigures({
           </section>
         );
       })}
-      {!query.trend && !!years.length && (
+      {!regional && !query.trend && !!years.length && (
         <label>
           Year
           <select value={year || ""} onChange={(e) => setYear(e.target.value || undefined)}>
@@ -368,6 +370,7 @@ function CountyFigures({
 }
 
 export function FetchCountyComparison({
+  regional,
   query,
   choices,
   chooseResult,
@@ -384,6 +387,7 @@ export function FetchCountyComparison({
   query: CountyComparison;
   choices?: ResultChoices;
   chooseResult: (place: ComparisonPlace) => void;
+  regional?: boolean;
   topic?: FigureTopic;
   percentGap?: "higher" | "lower";
   annualRent?: boolean;
@@ -440,11 +444,11 @@ export function FetchCountyComparison({
       </div>}
       {query.alternative && <button onClick={() => chooseMeasure(query.alternative)}>Compare {query.alternative.label}</button>}
       {unresolved && (
-        <p>For each missing place, type its name and state or use the choices below.</p>
+        <p>For each missing place, type its name and state.</p>
       )}
       {query.criteria && !unresolved && places.length >= 2 && (
         <>
-          <label>
+          {!regional && <label>
             Comparison year{" "}
             <input
               type="number"
@@ -459,7 +463,7 @@ export function FetchCountyComparison({
                   update({ ...query, year: year || undefined });
               }}
             />
-          </label>
+          </label>}
           <FetchCompoundFigures showSources={topic === "sources"} places={places} query={query} onNavigate={onNavigate} finish={finish} />
         </>
       )}
@@ -489,6 +493,7 @@ export function FetchCountyComparison({
         <button onClick={() => update({ ...query, totalGDP: true })}>Show combined GDP</button>}
       {!choices?.savedLinks && !query.criteria && query.measure && places.length > 0 && (
         <CountyFigures
+          regional={regional}
           key={query.measure.key}
           topic={topic}
           percentGap={percentGap}
@@ -508,8 +513,11 @@ export function FetchCountyComparison({
         />
       )}
       {!query.measure && !query.guidance && !unresolved && (
-        <p>What would you like to compare? Type a measure such as GDP, rent, or population, or choose one below.</p>
+        <p>{places.length > 0 && places.length <= 4 && places.map(label).join(" and ") + ". "}What would you like to compare? Type GDP, rent, or population.</p>
       )}
+      {regional ? query.slots.filter(slot => slot.name && !slot.county && !slot.statewide).map((slot, i) =>
+        <p key={i}>Which place did you mean by “{slot.name}”?</p>) : <details className="fetch-comparison-editor" open={unresolved || undefined}>
+      <summary>Edit comparison</summary>
       <div className="fetch-state-pickers" aria-live="off">
         {query.slots.map((s, i) =>
           editing !== s && (s.county || s.statewide) ? (
@@ -604,7 +612,8 @@ export function FetchCountyComparison({
           ))}
         </select>
       </label>
-      {!unresolved && places.length < 2 && <p>Choose two different places.</p>}
+      </details>}
+      {!query.totalGDP && !unresolved && places.length < 2 && <p>Choose two different places.</p>}
     </section>
   );
 }
