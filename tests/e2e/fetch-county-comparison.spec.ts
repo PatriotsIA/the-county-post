@@ -196,6 +196,23 @@ test("county comparisons preserve compound borough names and distinguish indepen
   }
 });
 
+test("shared jurisdiction names retain all three places in a typed comparison", async ({ page }) => {
+  const d = await start(page);
+  for (const [places, paths] of [
+    ["Dallas, DeKalb and Elmore counties in Alabama", ["alabama/dallas", "alabama/dekalb", "alabama/elmore"]],
+    ["Curry, De Baca and Doña Ana counties in New Mexico", ["new-mexico/curry", "new-mexico/de-baca", "new-mexico/do-a-ana"]],
+    ["Fairfax City, Fairfax and Richmond counties in Virginia", ["virginia/fairfax-city", "virginia/fairfax", "virginia/richmond"]],
+    ["Acadia, Allen and Ascension parishes in Louisiana", ["louisiana/acadia", "louisiana/allen", "louisiana/ascension"]],
+    ["Northwest Arctic, Petersburg and Sitka boroughs in Alaska", ["alaska/northwest-arctic", "alaska/petersburg", "alaska/sitka"]],
+  ] as const) {
+    await ask(page, "Compare GDP for " + places);
+    const links = d.locator("a[data-fetch-result]");
+    await expect(links).toHaveCount(3);
+    for (const [i, path] of paths.entries())
+      await expect(links.nth(i)).toHaveAttribute("href", "/" + path + "/economic-data");
+  }
+});
+
 test("mixed comparisons keep statewide totals and every county even when a source lacks a measure", async ({
   page,
 }) => {
