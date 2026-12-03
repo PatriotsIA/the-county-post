@@ -184,6 +184,7 @@ function viewFrom(v: unknown): FetchView {
     case "compare":
       return {
         mode: r.mode,
+        percentGap: optional(oneOf(["higher", "lower"] as const))(r.percentGap),
         openChoices: optional(list(state))(r.openChoices),
         topic: optional(oneOf(figureTopics))(r.topic),
         query: fields({
@@ -273,6 +274,7 @@ export type ChatContext = {
   view: FetchView;
   stories: ContentLink[];
   areaStories: ContentLink[][];
+  referenceYear?: number;
   narrowedFrom?: CityArea;
   filters?: HistoryFilters;
 };
@@ -285,6 +287,7 @@ export function unpackContext(raw: string): ChatContext {
     view: viewFrom(c.view),
     stories: list(story)(c.stories),
     areaStories: list(list(story))(c.areaStories),
+    referenceYear: optional(integer)(c.referenceYear),
     narrowedFrom: optional(area)(c.narrowedFrom),
     filters: optional(filters)(c.filters),
   };

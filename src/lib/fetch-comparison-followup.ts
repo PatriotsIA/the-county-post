@@ -77,6 +77,28 @@ export function placeCorrection(text: string) {
   if (fix) return { from: undefined, to: fix[1] };
 }
 
+export function requestedPercentGap(question: string) {
+  const match = /^(?:and )?(?:how much (higher|lower|more|less)(?: (?:is|was) (?:that|it))? (?:in percent(?:age terms)?|as a percentage)|(?:what|how many) percent (higher|lower|more|less)(?: (?:is|was) (?:that|it))?)[?!.]*$/i.exec(question);
+  if (match) return /lower|less/i.test(match[1] || match[2]) ? "lower" : "higher";
+}
+
+type GapFigure = { name: string; value: number; text: string };
+export function percentGapAnswer(direction: "higher" | "lower", a: GapFigure, b: GapFigure) {
+  const [lower, higher] = a.value <= b.value ? [a, b] : [b, a];
+  const [base, other] = direction === "higher" ? [lower, higher] : [higher, lower];
+  if (base.value <= 0) return "The baseline for " + base.name + " is zero or negative, so a relative percentage would be misleading.";
+  const percent = Math.abs(other.value - base.value) / base.value * 100;
+  const formatted = percent.toLocaleString("en-US", {maximumFractionDigits: 2});
+  const answer = percent === 0 ? "The percentage difference is 0%." :
+    other.name + " is " + (formatted === "0" ? "less than 0.01" : formatted) + "% " + direction + " than " + base.name + ".";
+  return answer + " The baseline is " + base.name + " (" + base.text + ").";
+}
+
+export function relativeYearRequest(question: string) {
+  const match = /^(?:(compare (?:that|this|it|them)(?: (?:with|to|against))?|(?:what|how) about|and|show(?: me)?|in)\s+)?(?:the |a |one )?(previous year|prior year|following year|next year|year (?:before|earlier|after|later))(?: instead)?[?!.]*$/i.exec(question);
+  if (match) return {offset: /before|earlier|previous|prior/i.test(match[2]) ? -1 : 1, both: /^compare/i.test(match[1] || "")};
+}
+
 export function requestedSort(question: string, trend = false) {
   const text = question.trim().toLowerCase().replace(/[.?!]+$/, "").replace(/,? please$/, "");
   const match = /^(?:please )?(?:sort|rank|order|list|put|show) (?:them |these |the (?:states|counties|places|results) )?(?:in order |by (?:rent|price|value) )?(?:from )?(.+)$/.exec(text);

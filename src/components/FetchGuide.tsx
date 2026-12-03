@@ -40,7 +40,7 @@ import { cityCrimeAnswer, crimeStatistic } from "../lib/fetch-city-crime";
 import { FetchAnswer, ResultLinks, type AnswerRequest } from "./FetchAnswer";
 import { tourLessons, tourTitles, type TourGuide } from "../data/fetch-lessons";
 import { atlasTopic, publishedMeasureQuestion } from "../lib/fetch-atlas-topics";
-import { addedStates, comparisonQuestion, explicitStateList, isSingleStateAnswer, nationalStateRanking, oneStateFigure, stateMeasures, stateResultDestination, stateFigureSubject, stateScopeFollowup, type Comparison } from "../lib/fetch-state-comparison";
+import { addedStates, comparisonQuestion, explicitStateList, isSingleStateAnswer, nationalStateRanking, oneStateFigure, scopedMeasureReply, stateMeasures, stateResultDestination, stateFigureSubject, stateScopeFollowup, type Comparison } from "../lib/fetch-state-comparison";
 import { asksForGDPTotal, addCountiesToStateComparison, countyComparisonQuestion, countyJurisdictionWord, countyMeasures, regionalCountyComparison, linkedComparisonResults, placeLabel, type CountyComparison } from "../lib/fetch-county-comparison";
 import { FetchCountyComparison } from "./FetchCountyComparison";
 import { FetchStateComparison } from "./FetchStateComparison";
@@ -52,12 +52,17 @@ import { FetchDirectory } from "./FetchDirectory";
 import collie from "../assets/fetch-collie.webp";
 import running from "../../CPCollieRunning.gif";
 
-import { requestedSort, requestedResult, resultChoiceReply, matchesResultName, rankQuestions, type ResultRank, type ResultChoices, acceptsComparisonOffer, placeCorrection, removalName } from "../lib/fetch-comparison-followup";
+import { requestedPercentGap, relativeYearRequest, requestedSort, requestedResult, resultChoiceReply, matchesResultName, rankQuestions, type ResultRank, type ResultChoices, acceptsComparisonOffer, placeCorrection, removalName } from "../lib/fetch-comparison-followup";
 import { guideTo, pendingArrival } from "../lib/fetch-navigation";
 
 import { FetchChatHistory, FetchSavedTurn, FetchTranscript } from "./FetchChatHistory";
 import { captureAnswer, readChatLink, chatId, DeletedChatError, getChat, recentChats, saveTurn, type ChatSummary, type SavedChat, type ChatTurn } from "../lib/fetch-chats";
 import { packContext, resultFlags, unpackContext, type HistoryFilters } from "../lib/fetch-chat-context";
+
+function displayedYear(content: HTMLElement | null) {
+  const years = new Set(Array.from(content?.querySelectorAll<HTMLElement>("[data-fetch-year]") || [], el => Number(el.dataset.fetchYear)));
+  return years.size === 1 ? [...years][0] : undefined;
+}
 
 function PlaceOptions({count, children}: {count: number; children: ReactNode}) {
   return count > 5 ? <details className="fetch-comparison-editor"><summary>Browse {count} matching places</summary>{children}</details> : <>{children}</>;
@@ -103,7 +108,7 @@ export type FetchView =
   | { mode: "regionOverlap"; left: string; right: string; subject: string }
   | { mode: "region"; ids: string[]; subject: string; state?: string; notice?: string; statistics?: boolean; year?: string }
   | { mode: "browse" }
-  | { mode: "compare"; query: Comparison; topic?: FigureTopic; openChoices?: StateSite[] }
+  | { mode: "compare"; query: Comparison; topic?: FigureTopic; openChoices?: StateSite[]; percentGap?: "higher" | "lower" }
   | { mode: "compareCounties"; query: CountyComparison; regionalSource?: string; topic?: FigureTopic; annualRent?: boolean; percentGap?: "higher" | "lower"; choices?: ResultChoices; retryRanking?: ResultRank }
   | TourView
   | { mode: "answer"; lookup: AnswerRequest; recordDetails?: boolean }
@@ -341,6 +346,7 @@ export default function FetchGuide({
                 r.mode === "answer" ? storiesFor(r.lookup, areaResults.current.get(r.lookup)) : [],
               )
             : [],
+        referenceYear: view.mode === "compare" || view.mode === "editionStatistics" || (view.mode === "region" && view.statistics) ? displayedYear(el) : undefined,
         narrowedFrom: narrowedFrom.current,
         filters:
           view.mode === "answer" && activeFilters.current?.lookup === view.lookup
@@ -352,7 +358,7 @@ export default function FetchGuide({
     capture();
     const observer = new MutationObserver(capture);
     observer.observe(el, { childList: true, characterData: true, subtree: true,
-      attributeFilter: ["href", "data-fetch-target", ...resultFlags.map(flag => "data-fetch-" + flag)] });
+      attributeFilter: ["data-fetch-year", "href", "data-fetch-target", ...resultFlags.map(flag => "data-fetch-" + flag)] });
     return () => observer.disconnect();
   }, [open, historyPage, privateChat, view, lastQuestion, edition, persist]);
   function changePrivacy(value: boolean) {
@@ -1040,6 +1046,14 @@ export default function FetchGuide({
   function followStateResults(question: string, current: Extract<View, {mode: "compare"}>) {
     const sort = requestedSort(question);
     const query = current.query;
+    const percentGap = requestedPercentGap(question);
+    if (percentGap) {
+      const eligible = query.places.length === 2 && oneStateFigure(query);
+      setQuery("");
+      setView({mode: "compare", percentGap: eligible ? percentGap : undefined, query: {...query, guidance: eligible ? undefined
+        : "Name two states, one measure and one reporting period to calculate the percentage difference."}});
+      return true;
+    }
     if (sort) {
       setQuery("");
       setView({mode: "compare", query: oneStateFigure(query)
@@ -1116,6 +1130,17 @@ export default function FetchGuide({
       }
     }
     if (view.mode === "compare" && followStateResults(question, view)) return;
+    const relative = relativeYearRequest(question);
+    const saved = relative && historyPage === "transcript" ? transcript?.turns.at(-1) : undefined;
+    const referenceYear = relative && (saved ? unpackContext(saved.context).referenceYear : displayedYear(liveContent.current));
+    if (relative && !relative.both && ((view.mode === "region" && view.statistics) || (view.mode === "editionStatistics" && view.county))) {
+      const anchor = Number(view.year) || referenceYear;
+      if (anchor) {
+        setQuery("");
+        setView({...view, year: String(anchor + relative.offset)});
+        return;
+      }
+    }
     if (regionalQuestion(original)) { setQuery(""); return; }
     const previousStates: Comparison | undefined = view.mode === "compare" ? view.query
       : view.mode === "editionStatistics" && view.state && !view.county ? {
@@ -1123,6 +1148,24 @@ export default function FetchGuide({
         metrics: view.detail === "crime" ? ["violentCrime", "propertyCrime"] : view.detail ? [view.detail] : [],
         years: view.year ? [Number(view.year)] : [],
       } : undefined;
+    if (relative && previousStates?.places.length) {
+      const query = previousStates;
+      const annual = query.metrics.every(key => ["population", "gdp", "gdpPerCapita", "propertyCrime", "violentCrime"].includes(key));
+      const anchor = query.years.length ? (query.years.length === 1 ? query.years[0] : undefined)
+        : referenceYear;
+      setQuery("");
+      if (!annual || !anchor) {
+        setView({mode: "compare", query: {...query, guidance: annual ? "Which year should I start from? Type a single year."
+          : "Year-by-year comparisons are available for annual measures such as population and GDP. Survey figures cover a five-year period and directory counts describe the current edition."}});
+      } else {
+        const year = anchor + relative.offset;
+        const years = relative.both ? [Math.min(anchor, year), Math.max(anchor, year)] : [year];
+        if (!relative.both && view.mode === "editionStatistics") setView({...view, year: String(year)});
+        else setView({mode: "compare", query: {...query, metrics: query.metrics.length ? query.metrics : ["population", "gdp"],
+          years, surveyPeriod: false, guidance: undefined}});
+      }
+      return;
+    }
     if (view.mode === "editionStatistics" && previousStates && requestedFigureHelp(question) === "sources") {
       setQuery("");
       setView({mode: "compare", query: {...previousStates, metrics: previousStates.metrics.length ? previousStates.metrics : ["population", "gdp"]}, topic: "sources"});
@@ -1131,16 +1174,27 @@ export default function FetchGuide({
     const measureScope = previousStates && isSingleStateAnswer(previousStates)
       ? {state: previousStates.places[0], year: previousStates.years.length === 1 ? String(previousStates.years[0]) : undefined}
       : view.mode === "welcome" && !county ? {state} : undefined;
-    if (previousStates?.metrics.length === 1 && /^(?:(?:what|how) about|just|only) /i.test(question) && formalCountyReference(question)) {
-      const metric = previousStates.metrics[0];
+    const scopedReply = previousStates && scopedMeasureReply(question);
+    const activeYear = previousStates?.years.length === 1 ? String(previousStates.years[0]) : undefined;
+    const scopedState = scopedReply && getExactSearchState(scopedReply.place);
+    if (scopedReply && scopedState) {
+      const year = scopedReply.year || activeYear;
+      setQuery("");
+      const statistics = editionStatisticsQuestion(original, undefined, scopedState);
+      if (statistics?.state === scopedState && statistics.detail) setView({...statistics, mode: "editionStatistics", year});
+      else setView({mode: "compare", query: {places: [scopedState], metrics: [scopedReply.metric], years: year ? [Number(year)] : []}});
+      return;
+    }
+    if (previousStates && (scopedReply || previousStates.metrics.length === 1) && /^(?:(?:what|how) about|just|only) /i.test(question) && formalCountyReference(question)) {
+      const metric = scopedReply?.metric ?? previousStates.metrics[0];
       const requestedYear = question.match(/\b(?:19|20)\d{2}\b/g);
-      if (oneStateFigure(previousStates) || requestedYear?.length === 1) {
+      if (scopedReply || oneStateFigure(previousStates) || requestedYear?.length === 1) {
         const measure = stateMeasures.find(m => m.key === metric)!;
-        // State survey estimates end in 2024; the state's crime release covers 2025.
-        const year = (previousStates.surveyPeriod ? 2024 : previousStates.years[0])?.toString() ??
-          ("table" in measure ? "2024" : metric === "violentCrime" || metric === "propertyCrime" ? "2025" : undefined);
+        const year = scopedReply?.year || activeYear || (previousStates.surveyPeriod || "table" in measure ? "2024"
+          : metric === "violentCrime" || metric === "propertyCrime" ? "2025" : undefined);
         const detail = metric === "gdp" || metric === "gdpPerCapita" ? metric : undefined;
-        const countyAnswer = editionStatisticsQuestion(original, undefined, undefined, {...measureScope, detail, year});
+        const placeQuestion = scopedReply ? "What about " + scopedReply.place : original;
+        const countyAnswer = editionStatisticsQuestion(placeQuestion, undefined, undefined, {...measureScope, detail, year});
         if (countyAnswer?.county || countyAnswer?.matches?.length) {
           if ("countyAtlas" in measure) {
             const task: DeskTask = {desk: "data", teach: false, atlasChoice: {label: measure.label, ...measure.countyAtlas},
@@ -1213,9 +1267,8 @@ export default function FetchGuide({
         setView({ ...view, choices: undefined, topic: "cause" });
         return;
       }
-      const percentGap = /^(?:and )?(?:how much (higher|lower|more|less)(?: (?:is|was) (?:that|it))? (?:in percent(?:age terms)?|as a percentage)|(?:what|how many) percent (higher|lower|more|less)(?: (?:is|was) (?:that|it))?)[?!.]*$/i.exec(question);
-      if (percentGap) {
-        const direction = /lower|less/i.test(percentGap[1] || percentGap[2]) ? "lower" : "higher";
+      const direction = requestedPercentGap(question);
+      if (direction) {
         const eligible = view.query.measure && !view.query.criteria && !view.query.trend && view.query.slots.length === 2
           && view.query.slots.every(s => s.county || s.statewide);
         setView({ ...view, choices: undefined, topic: undefined, percentGap: eligible ? direction : undefined,
@@ -2275,6 +2328,7 @@ export default function FetchGuide({
             )}
             {view.mode === "compare" && (
               <FetchStateComparison
+                percentGap={view.percentGap}
                 topic={view.topic}
                 query={view.query}
                 update={(query) => {

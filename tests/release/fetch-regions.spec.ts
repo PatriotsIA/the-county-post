@@ -221,6 +221,9 @@ test("regional statistics answer directly and keep the boundary for typed follow
   await expect(answer.getByRole("link")).toHaveCount(3);
   await expect(dialog.getByRole("combobox")).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: /Change place|Add another place/ })).toHaveCount(0);
+  await ask("The previous year?");
+  await expect(answer).toContainText("26 counties · July 2024");
+  await expect(answer).toContainText("437,140 residents");
   await ask("What about 2023?");
   await expect(answer).toContainText("435,569 residents");
   await ask("GDP?");

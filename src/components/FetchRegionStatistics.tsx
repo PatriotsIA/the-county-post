@@ -51,7 +51,7 @@ export function FetchRegionStatistics({ region, state, edition, year, detail, on
 
   const crime = (detail === "crime" || detail === "violentCrime" || detail === "propertyCrime") && statewide ? statewideCrime(statewide.abbr) : undefined;
   const name = county ? county.displayName + ", " + county.state.abbr : statewide?.name || region?.name;
-  return <section aria-label={region ? "Regional statistics" : "Edition statistics"}>
+  return <section data-fetch-year={index >= 0 ? selected : undefined} aria-label={region ? "Regional statistics" : "Edition statistics"}>
     <h3>{name}{scope ? " · " + scope.name : ""}</h3>
 
     {crime && <p><strong>Reported crime rates · 2025</strong><br/>
@@ -88,7 +88,7 @@ export function FetchComparisonOverview({places, year}: {places: (CountySite | S
   const selected = year ? Number(year) : data.years.at(-1)!;
   const i = data.years.indexOf(selected);
   if (i < 0) return <p>These statistics cover {data.years[0]} through {data.years.at(-1)}. Type a year in that range.</p>;
-  return <section aria-label={places.length === 1 ? "Place overview" : "Comparison overview"}>
+  return <section data-fetch-year={selected} aria-label={places.length === 1 ? "Place overview" : "Comparison overview"}>
     <h4>Population and GDP · {selected}</h4>
     {places.slice(0, limit).map(place => {
       const county = "fips" in place;

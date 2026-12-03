@@ -289,3 +289,87 @@ test("a shared-name county clarification keeps GDP per capita and the selected y
   await ask("Texas");
   await expect(dialog.getByText(/GDP per capita, 2023.*95,877 per resident/)).toBeVisible();
 });
+
+test("relative years step from the reported year and a requested comparison shows both years", async ({page}) => {
+  const {ask, dialog} = await chat(page, "/texas/potter");
+  await ask("Compare population in Oregon and Maine in 2022");
+  await ask("And the following year?");
+  await expect(dialog.getByText("July 1, 2023", {exact:true})).toBeVisible();
+  const values = (year: number) => ["Oregon", "Maine"].map(state => stateData[state].population[year].toLocaleString("en-US"));
+  await expect(dialog.locator("dd")).toHaveText(values(2023));
+  await ask("Compare that with the previous year");
+  await expect(dialog.locator("dd")).toHaveText([...values(2022), ...values(2023)]);
+  await ask("The year before?");
+  await expect(dialog.getByText(/Which year should I start from/)).toBeVisible();
+  await ask("2020");
+  await ask("One year earlier");
+  await expect(dialog.getByText("July 1, 2019")).toBeVisible();
+  await expect(dialog.locator("dd")).toHaveText(["Unavailable", "Unavailable"]);
+});
+
+test("a saved implicit year follows the original answer from a different edition", async ({page, context}) => {
+  const {ask, dialog} = await chat(page, "/");
+  await ask("Compare GDP per capita in Texas and New York");
+  await expect(dialog.getByText(/2025 · current dollars per resident/)).toBeVisible();
+  await dialog.getByRole("button", {name:"Past chats"}).click();
+  await expect(dialog.getByRole("button", {name:"Compare GDP per capita in Texas and New York", exact:true})).toBeVisible();
+  await page.close();
+  const next = await context.newPage();
+  const restored = await chat(next, "/maine");
+  await restored.dialog.getByRole("button", {name:"Continue last chat"}).click();
+  await restored.ask("What about the year before?");
+  await expect(restored.dialog.getByText(/2024 · current dollars per resident/)).toBeVisible();
+  await expect(restored.dialog.locator("dt")).toHaveText(["Texas", "New York"]);
+});
+
+test("percentage follow-ups identify the baseline in either direction and handle equal or missing figures", async ({page}) => {
+  const {ask, dialog} = await chat(page, "/maine");
+  await ask("Compare median rent in Florida and Georgia");
+  await ask("What percent higher is that?");
+  await expect(dialog.getByText("Florida is 19.81% higher than Georgia. The baseline is Georgia ($1,393).")).toBeVisible();
+  await ask("How much lower in percent?");
+  await expect(dialog.getByText("Georgia is 16.54% lower than Florida. The baseline is Florida ($1,669).")).toBeVisible();
+  await ask("Compare county counts in Alabama and Florida");
+  await ask("What percent higher?");
+  await expect(dialog.getByText(/percentage difference is 0%/)).toBeVisible();
+  await ask("Compare violent crime rates in Georgia and Florida in 2023");
+  await ask("What percent lower?");
+  await expect(dialog.getByText(/needs a published figure for both states/)).toBeVisible();
+  await ask("Add Nevada");
+  await ask("What percent higher?");
+  await expect(dialog.getByText(/Name two states/)).toBeVisible();
+});
+
+test("changing the measure and the place keeps the year unless the reader supplies another", async ({page}) => {
+  const {ask, dialog, single} = await chat(page, "/ohio");
+  await ask("Compare population in Utah and Arizona in 2023");
+  await ask("What about GDP in Maine?");
+  await single("Maine");
+  await expect(dialog.getByText(/GDP, 2023.*92,208,903,000/)).toBeVisible();
+  await ask("What about population in Potter County, Texas?");
+  await expect(dialog.getByText("115,291 residents")).toBeVisible();
+  await ask("And the following year?");
+  await expect(dialog.getByText(/July 2024/).first()).toBeVisible();
+  await ask("Compare GDP per capita in Texas and California in 2023");
+  await ask("What about property crime in Potter County, Texas in 2025?");
+  await expect(dialog.getByText(/Reported property crime rate.*2,308.1 per 100,000/)).toBeVisible();
+  await ask("Compare population in Texas and Oklahoma in 2023");
+  await ask("What about GDP per capita in Potter County?");
+  await expect(dialog.getByText(/Which state is Potter County in/)).toBeVisible();
+  await ask("Texas");
+  await expect(dialog.getByText(/GDP per capita, 2023.*95,877 per resident/)).toBeVisible();
+});
+
+test("a five-year estimate explains its period and a new standalone question uses its own year", async ({page}) => {
+  const {ask, dialog, single} = await chat(page, "/georgia");
+  await ask("Compare rent in Texas and Oklahoma");
+  await ask("What about the previous year?");
+  await expect(dialog.getByText(/Survey figures cover a five-year period/)).toBeVisible();
+  await expect(dialog.getByText("2020–2024 survey estimate")).toBeVisible();
+  await ask("Compare population in Oregon and Maine in 2022");
+  await ask("What is the GDP of Alaska?");
+  await single("Alaska");
+  await expect(dialog.getByText("GDP, 2025", {exact:true})).toBeVisible();
+  await ask("The year before");
+  await expect(dialog.getByText("GDP, 2024", {exact:true})).toBeVisible();
+});
