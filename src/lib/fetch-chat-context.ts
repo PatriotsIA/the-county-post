@@ -156,6 +156,22 @@ function row(v: unknown) {
       return invalid();
   }
 }
+function stateQuery(value: unknown) {
+  const query = record(value);
+  // Older chats stored the population ranking unit under populationChange.
+  const legacy = optional(oneOf(["residents", "percent"] as const))(query.populationChange);
+  return fields({
+    places: list(state),
+    metrics: list(oneOf(stateMeasures.map((m) => m.key))),
+    years: list(integer),
+    guidance: optional(string),
+    changeUnit: optional(oneOf(["amount", "percent"] as const)),
+    surveyPeriod: optional(bool),
+    editingStates: optional(bool),
+    sort: rank,
+    rank,
+  })({...query, changeUnit: query.changeUnit ?? (legacy === "residents" ? "amount" : legacy)});
+}
 function viewFrom(v: unknown): FetchView {
   const r = record(v);
   switch (r.mode) {
@@ -181,24 +197,16 @@ function viewFrom(v: unknown): FetchView {
       const guide = r.guide === undefined ? "site" : oneOf(["site", "fetch"] as const)(r.guide);
       return tourLessons[guide][step] ? { mode: r.mode, guide, step } : invalid();
     }
-    case "compare":
+    case "compare": {
       return {
         mode: r.mode,
         percentGap: optional(oneOf(["higher", "lower"] as const))(r.percentGap),
         openChoices: optional(list(state))(r.openChoices),
         topic: optional(oneOf(figureTopics))(r.topic),
-        query: fields({
-          places: list(state),
-          metrics: list(oneOf(stateMeasures.map((m) => m.key))),
-          years: list(integer),
-          guidance: optional(string),
-          populationChange: optional(oneOf(["residents", "percent"] as const)),
-          surveyPeriod: optional(bool),
-          editingStates: optional(bool),
-          sort: rank,
-          rank,
-        })(r.query),
+        query: stateQuery(r.query),
+        currentDollarOffer: optional(stateQuery)(r.currentDollarOffer),
       };
+    }
     case "compareCounties":
       return {
         mode: r.mode,

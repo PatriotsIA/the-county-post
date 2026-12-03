@@ -39,3 +39,12 @@ export function gdpPerResident(thousands?: number | null, population?: number) {
   if (thousands == null || !population || population <= 0) return;
   return thousands * 1000 / population;
 }
+
+export function stateGDP(data: Snapshot, state: StateSite, year: number, perCapita: boolean) {
+  const id = areaId(state);
+  const area = id && data.areas[id];
+  if (!area) return;
+  const index = data.years.indexOf(year);
+  const thousands = area.g?.[index];
+  return perCapita ? gdpPerResident(thousands, area.p[index]) : thousands == null ? undefined : thousands * 1000;
+}

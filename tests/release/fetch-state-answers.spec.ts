@@ -456,3 +456,82 @@ test("a national growth question includes DC on request and local statistics kee
   await expect(dialog.getByRole("heading", {name:"GDP per capita"})).toBeVisible();
   await expect(answer).toHaveCount(0);
 });
+
+test("state GDP growth uses the requested dollar or percentage basis and both per-capita denominators", async ({page}) => {
+  const {ask, dialog} = await chat(page, "/texas/potter");
+  await ask("Which state had the fastest GDP growth from 2020 to 2025?");
+  const total = dialog.getByRole("region", {name:"GDP change ranking", exact:true});
+  await expect(total).toContainText("Texas had the largest percentage increase (61.68%)");
+  await ask("In dollars");
+  await expect(total).toContainText("California had the largest increase ($1,221,196,202,000)");
+  await ask("What about GDP per capita instead?");
+  const local = dialog.getByRole("region", {name:"GDP per capita change ranking"});
+  await expect(local).toContainText("Delaware had the largest increase ($35,435 per resident)");
+  await expect(local.getByRole("link",{name:/BEA GDP/})).toHaveCount(1);
+  await expect(local.getByRole("link",{name:/Census population/})).toHaveCount(1);
+  await ask("By percentage instead");
+  await expect(local).toContainText("Nevada had the largest percentage increase (52.49%)");
+  await ask("Open the winner");
+  await expect(page).toHaveURL("/nevada");
+});
+
+test("a reader can keep the GDP period, narrow the states, and ask for one state's change", async ({page}) => {
+  const {ask, dialog} = await chat(page, "/ohio");
+  await ask("Compare GDP in Texas, Idaho and California in 2020 and 2025");
+  await ask("Which grew fastest?");
+  const answer = dialog.getByRole("region", {name:"GDP change ranking"});
+  await expect(answer.locator("dt")).toHaveText(["Texas","Idaho","California"]);
+  await ask("Just Idaho and California");
+  await expect(answer.locator("dt")).toHaveText(["Idaho","California"]);
+  await ask("In dollars");
+  await expect(answer.locator("dt")).toHaveText(["California","Idaho"]);
+  await ask("How much did the economy grow here from 2020 to 2025?");
+  await expect(answer.getByRole("heading")).toHaveText("GDP change, 2020–2025");
+  await expect(answer.locator("dt")).toHaveText(["Ohio"]);
+  await ask("How much did GDP grow in Texas from 2020 to 2025?");
+  await expect(answer).toContainText("GDP in Texas increased by $1,118,725,147,000");
+  await ask("What about 2024?");
+  await expect(answer.getByRole("heading")).toHaveText("GDP change, 2023–2024");
+  await expect(answer).toContainText("GDP in Texas increased by $127,507,031,000");
+});
+
+test("real GDP clarification keeps the states, period and per-capita measure across a saved chat", async ({page,context}) => {
+  const {ask, dialog} = await chat(page, "/");
+  const question = "Which state had the fastest real GDP per capita growth from 2020 to 2025?";
+  await ask(question);
+  await expect(dialog.getByText(/inflation-adjusted growth rate needs real GDP/)).toBeVisible();
+  await expect(dialog.locator("dd")).toHaveCount(0);
+  await dialog.getByRole("button",{name:"Past chats"}).click();
+  await expect(dialog.getByRole("button",{name:question,exact:true})).toBeVisible();
+  await page.close();
+  const other = await context.newPage();
+  const saved = await chat(other, "/maine");
+  await saved.dialog.getByRole("button",{name:"Continue last chat"}).click();
+  await saved.ask("Yes, please");
+  await expect(saved.dialog.getByRole("region",{name:"GDP per capita change ranking"})).toContainText("Nevada had the largest percentage increase (52.49%)");
+  await saved.ask("Adjust that for inflation");
+  await expect(saved.dialog.getByRole("button",{name:"Use current dollars"})).toBeVisible();
+  await saved.dialog.getByRole("button",{name:"Use current dollars"}).click();
+  await expect(saved.dialog.getByRole("heading",{name:"GDP per capita change, 2020–2025"})).toBeVisible();
+  await saved.ask("What about after inflation?");
+  await saved.ask("No, thanks");
+  await expect(saved.dialog.getByText(/another measure for the same states and years/)).toBeVisible();
+  await expect(saved.dialog.getByRole("button",{name:"Use current dollars"})).toHaveCount(0);
+});
+
+test("an absent GDP endpoint prevents ranking or winner navigation while published endpoints stay visible", async ({page}) => {
+  const g = [...regional.areas["48000"].g] as (number | null)[];
+  g[g.length - 1] = null;
+  await page.route("**/*fetch-region-statistics*.json*", route => route.fulfill({json:{...regional,
+    areas:{...regional.areas,"48000":{...regional.areas["48000"],g}}}}));
+  const {ask,dialog} = await chat(page,"/maine");
+  await ask("Compare GDP growth in Texas and California from 2020 to 2025");
+  const result = dialog.getByRole("region",{name:"GDP change ranking"});
+  await expect(result).toContainText("needs GDP figures for every selected state");
+  await expect(result.locator("dd small")).toContainText(["$4,297,449,789,000","2025 · Unavailable"]);
+  await expect(result.locator("[data-fetch-winner]")).toHaveCount(0);
+  await ask("Open the winner");
+  await expect(page).toHaveURL("/maine");
+  await ask("What about 2020 to 2024?");
+  await expect(result.locator("[data-fetch-winner]")).toHaveCount(1);
+});

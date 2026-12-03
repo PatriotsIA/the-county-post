@@ -256,3 +256,24 @@ test("a closed browser profile reopens its last chat and two tabs can continue i
     await context.close();
   }
 });
+
+test("a population growth backup from the earlier preview keeps its period and ranking", async ({page}) => {
+  const dialog = await open(page, "/ohio");
+  const title = "Which state added more residents, Idaho or Texas?";
+  const saved = {
+    format: "county-post-fetch", version: 1,
+    chats: [{id:"91000000-0000-4000-8000-000000000001", title, turns:[{
+      id:"91000000-0000-4000-8000-000000000002", at:1, question:title, edition:"National edition",
+      text:"Texas had the largest increase (2,471,926 residents).", links:[],
+      context:JSON.stringify({view:{mode:"compare",query:{places:["idaho","texas"],metrics:["population"],
+        years:[2020,2025],populationChange:"residents",rank:"high"}},stories:[],areaStories:[]}),
+    }]}],
+  };
+  await dialog.getByRole("button",{name:"Past chats"}).click();
+  await dialog.getByLabel("Fetch backup file").setInputFiles({name:"previous-preview.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(saved))});
+  await dialog.getByRole("button",{name:title,exact:true}).click();
+  await ask(page,"By percentage instead");
+  const ranking = dialog.getByRole("region",{name:"Population change ranking"});
+  await expect(ranking.getByRole("heading")).toHaveText("Population change, 2020–2025");
+  await expect(ranking).toContainText("Idaho had the largest percentage increase (9.76%)");
+});

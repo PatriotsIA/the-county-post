@@ -1,11 +1,11 @@
-import { FetchStatePopulationChange } from "./FetchStatePopulationChange";
+import { FetchStateChange } from "./FetchStateChange";
 import { percentGapAnswer } from "../lib/fetch-comparison-followup";
 import { FetchComparisonOverview } from "./FetchRegionStatistics";
 import type { FigureTopic } from "../lib/fetch-figure-help";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { statewideCrime } from "../lib/county-crime";
-import { areaId, gdpPerResident, useStatistics } from "../lib/fetch-statistics-snapshot";
+import { stateGDP, useStatistics } from "../lib/fetch-statistics-snapshot";
 import { stateData, populationSource } from "../lib/fetch-state-data";
 import { states } from "../data/states";
 import { getCountiesForState } from "../data/counties";
@@ -45,8 +45,8 @@ export function FetchStateComparison({
       {query.guidance && <p>{query.guidance}</p>}
       {!metrics.length && places.length > 0 && !query.guidance && <FetchComparisonOverview places={places} year={years[0]?.toString()} />}
       {(!places.length) && <p>Type the states and what you want to compare, for example “Compare rent in Texas and Oklahoma.”</p>}
-      {places.length > 0 && query.populationChange && !showSources && <FetchStatePopulationChange query={query} onNavigate={onNavigate} />}
-      {places.length > 0 && (!query.populationChange || showSources) &&
+      {places.length > 0 && query.changeUnit && !showSources && <FetchStateChange query={query} snapshot={snapshot} onNavigate={onNavigate} />}
+      {places.length > 0 && (!query.changeUnit || showSources) &&
         stateMeasures
           .filter((m) => metrics.includes(m.key))
           .map((m) => {
@@ -64,13 +64,7 @@ export function FetchStateComparison({
                 const row = stateData[state.name];
                 if (m.key === "population") return { value: row?.population[year], margin: undefined };
                 if (m.key === "gdp" || m.key === "gdpPerCapita") {
-                  const data = snapshot.data!;
-                  const i = data.years.indexOf(year);
-                  const id = areaId(state);
-                  const record = id ? data.areas[id] : undefined;
-                  const thousands = record?.g?.[i];
-                  const value = m.key === "gdpPerCapita" ? gdpPerResident(thousands, record?.p[i])
-                    : thousands == null ? undefined : thousands * 1000;
+                  const value = stateGDP(snapshot.data!, state, year, m.key === "gdpPerCapita");
                   return {value, margin: undefined};
                 }
                 if (m.key === "violentCrime" || m.key === "propertyCrime") {
@@ -196,7 +190,7 @@ export function FetchStateComparison({
               );
             });
           })}
-      {!query.populationChange && !showSources && metrics.includes("population") &&
+      {!query.changeUnit && !showSources && metrics.includes("population") &&
         years.length >= 2 &&
         places.length > 0 &&
         years.every((y) => y >= 2020 && y <= 2025) && (
@@ -271,7 +265,7 @@ export function FetchStateComparison({
             update({
               ...query,
               metrics: [event.target.value as StateMeasure],
-              populationChange: undefined,
+              changeUnit: undefined,
               years: [],
               guidance: undefined,
             })
@@ -292,7 +286,7 @@ export function FetchStateComparison({
           Population year
           <select
             value={years.length === 1 ? years[0] : years.length ? "" : 2025}
-            onChange={(event) => update({ ...query, populationChange: undefined, years: [Number(event.target.value)] })}
+            onChange={(event) => update({ ...query, changeUnit: undefined, years: [Number(event.target.value)] })}
           >
             {(years.length > 1 || years.some((y) => y < 2020 || y > 2025)) && (
               <option value={years.length === 1 ? years[0] : ""}>{years.join(", ")}</option>
@@ -305,7 +299,7 @@ export function FetchStateComparison({
       )}
       </>}
       </details>}
-      {!large && ((!comparable && !query.populationChange) || showSources) && places.map((s) => (
+      {!large && ((!comparable && !query.changeUnit) || showSources) && places.map((s) => (
         <Link key={s.slug} to={"/" + s.slug} onClick={onNavigate}>
           Open the {s.name} edition
         </Link>
