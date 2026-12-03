@@ -40,7 +40,7 @@ import { cityCrimeAnswer, crimeStatistic } from "../lib/fetch-city-crime";
 import { FetchAnswer, ResultLinks, type AnswerRequest } from "./FetchAnswer";
 import { tourLessons, tourTitles, type TourGuide } from "../data/fetch-lessons";
 import { atlasTopic, publishedMeasureQuestion } from "../lib/fetch-atlas-topics";
-import { addedStates, comparisonQuestion, explicitStateList, isSingleStateAnswer, nationalStateRanking, populationChangeQuestion, oneStateFigure, scopedMeasureReply, stateMeasures, stateResultDestination, stateFigureSubject, stateScopeFollowup, type Comparison } from "../lib/fetch-state-comparison";
+import { addedStates, comparisonQuestion, explicitStateList, isSingleStateAnswer, nationalStateRanking, stateChangeQuestion, oneStateFigure, scopedMeasureReply, stateMeasures, stateResultDestination, stateFigureSubject, stateScopeFollowup, type Comparison } from "../lib/fetch-state-comparison";
 import { asksForGDPTotal, addCountiesToStateComparison, countyComparisonQuestion, countyJurisdictionWord, countyMeasures, regionalCountyComparison, linkedComparisonResults, placeLabel, type CountyComparison } from "../lib/fetch-county-comparison";
 import { FetchCountyComparison } from "./FetchCountyComparison";
 import { FetchStateComparison } from "./FetchStateComparison";
@@ -108,7 +108,7 @@ export type FetchView =
   | { mode: "regionOverlap"; left: string; right: string; subject: string }
   | { mode: "region"; ids: string[]; subject: string; state?: string; notice?: string; statistics?: boolean; year?: string }
   | { mode: "browse" }
-  | { mode: "compare"; query: Comparison; topic?: FigureTopic; openChoices?: StateSite[]; percentGap?: "higher" | "lower" }
+  | { mode: "compare"; query: Comparison; currentDollarOffer?: Comparison; topic?: FigureTopic; openChoices?: StateSite[]; percentGap?: "higher" | "lower" }
   | { mode: "compareCounties"; query: CountyComparison; regionalSource?: string; topic?: FigureTopic; annualRent?: boolean; percentGap?: "higher" | "lower"; choices?: ResultChoices; retryRanking?: ResultRank }
   | TourView
   | { mode: "answer"; lookup: AnswerRequest; recordDetails?: boolean }
@@ -1045,7 +1045,7 @@ export default function FetchGuide({
 
   function followStateResults(question: string, current: Extract<View, {mode: "compare"}>) {
     const query = current.query;
-    const sort = requestedSort(question, !!query.populationChange);
+    const sort = requestedSort(question, !!query.changeUnit);
     const percentGap = requestedPercentGap(question);
     if (percentGap) {
       const eligible = query.places.length === 2 && oneStateFigure(query);
@@ -1056,8 +1056,8 @@ export default function FetchGuide({
     }
     if (sort) {
       setQuery("");
-      setView({mode: "compare", query: query.populationChange || oneStateFigure(query)
-        ? {...query, sort, rank: query.populationChange ? query.rank : sort, guidance: undefined}
+      setView({mode: "compare", query: query.changeUnit || oneStateFigure(query)
+        ? {...query, sort, rank: query.changeUnit ? query.rank : sort, guidance: undefined}
         : {...query, guidance: "Which measure and year should I use to order the states?"}});
       return true;
     }
@@ -1129,6 +1129,15 @@ export default function FetchGuide({
         }
       }
     }
+    if (view.mode === "compare" && view.currentDollarOffer) {
+      const accept = acceptsComparisonOffer(question) || /^(?:(?:use|show|compare)(?: me)? )?(?:nominal GDP|current dollars)(?: instead)?[.!?]*$/i.test(question);
+      if (accept || /^(?:no|nope)(?:,? thanks|,? thank you)?[.!?]*$/i.test(question)) {
+        setQuery("");
+        setView({mode: "compare", query: accept ? view.currentDollarOffer :
+          {...view.query, guidance: "You can ask about another measure for the same states and years."}});
+        return;
+      }
+    }
     if (view.mode === "compare" && followStateResults(question, view)) return;
     const relative = relativeYearRequest(question);
     const saved = relative && historyPage === "transcript" ? transcript?.turns.at(-1) : undefined;
@@ -1148,10 +1157,14 @@ export default function FetchGuide({
         metrics: view.detail === "crime" ? ["violentCrime", "propertyCrime"] : view.detail ? [view.detail] : [],
         years: view.year ? [Number(view.year)] : [],
       } : undefined;
-    const change = populationChangeQuestion(question, previousStates);
+    const growthEdition = county && /\b(?:my|our|this) state\b/i.test(question) ? county.state : county ? undefined : state;
+    const change = stateChangeQuestion(question, previousStates, growthEdition);
     if (change) {
       setQuery("");
-      setView({mode: "compare", query: change});
+      const {realGDP, ...query} = change;
+      if (realGDP) setView({mode: "compare", currentDollarOffer: query, query: {places: query.places, years: query.years, metrics: [],
+        guidance: "The statewide GDP series is in current dollars. An inflation-adjusted growth rate needs real GDP figures for both years. Would you like the current-dollar change for the same places and years?"}});
+      else setView({mode: "compare", query});
       return;
     }
     if (relative && previousStates?.places.length) {
@@ -1168,7 +1181,7 @@ export default function FetchGuide({
         const years = relative.both ? [Math.min(anchor, year), Math.max(anchor, year)] : [year];
         if (!relative.both && view.mode === "editionStatistics") setView({...view, year: String(year)});
         else setView({mode: "compare", query: {...query, metrics: query.metrics.length ? query.metrics : ["population", "gdp"],
-          years, populationChange: undefined, surveyPeriod: false, guidance: undefined}});
+          years, changeUnit: undefined, surveyPeriod: false, guidance: undefined}});
       }
       return;
     }
@@ -2332,7 +2345,10 @@ export default function FetchGuide({
                 }}
               />
             )}
-            {view.mode === "compare" && (
+            {view.mode === "compare" && (view.currentDollarOffer ? <section className="fetch-answer">
+              <p>{view.query.guidance}</p>
+              <button onClick={() => ask("Use current dollars")}>Use current dollars</button>
+            </section> :
               <FetchStateComparison
                 percentGap={view.percentGap}
                 topic={view.topic}
