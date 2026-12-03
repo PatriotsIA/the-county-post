@@ -192,6 +192,7 @@ function viewFrom(v: unknown): FetchView {
           metrics: list(oneOf(stateMeasures.map((m) => m.key))),
           years: list(integer),
           guidance: optional(string),
+          populationChange: optional(oneOf(["residents", "percent"] as const)),
           surveyPeriod: optional(bool),
           editingStates: optional(bool),
           sort: rank,

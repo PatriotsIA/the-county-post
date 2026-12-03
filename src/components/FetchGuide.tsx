@@ -40,7 +40,7 @@ import { cityCrimeAnswer, crimeStatistic } from "../lib/fetch-city-crime";
 import { FetchAnswer, ResultLinks, type AnswerRequest } from "./FetchAnswer";
 import { tourLessons, tourTitles, type TourGuide } from "../data/fetch-lessons";
 import { atlasTopic, publishedMeasureQuestion } from "../lib/fetch-atlas-topics";
-import { addedStates, comparisonQuestion, explicitStateList, isSingleStateAnswer, nationalStateRanking, oneStateFigure, scopedMeasureReply, stateMeasures, stateResultDestination, stateFigureSubject, stateScopeFollowup, type Comparison } from "../lib/fetch-state-comparison";
+import { addedStates, comparisonQuestion, explicitStateList, isSingleStateAnswer, nationalStateRanking, populationChangeQuestion, oneStateFigure, scopedMeasureReply, stateMeasures, stateResultDestination, stateFigureSubject, stateScopeFollowup, type Comparison } from "../lib/fetch-state-comparison";
 import { asksForGDPTotal, addCountiesToStateComparison, countyComparisonQuestion, countyJurisdictionWord, countyMeasures, regionalCountyComparison, linkedComparisonResults, placeLabel, type CountyComparison } from "../lib/fetch-county-comparison";
 import { FetchCountyComparison } from "./FetchCountyComparison";
 import { FetchStateComparison } from "./FetchStateComparison";
@@ -1044,8 +1044,8 @@ export default function FetchGuide({
   }
 
   function followStateResults(question: string, current: Extract<View, {mode: "compare"}>) {
-    const sort = requestedSort(question);
     const query = current.query;
+    const sort = requestedSort(question, !!query.populationChange);
     const percentGap = requestedPercentGap(question);
     if (percentGap) {
       const eligible = query.places.length === 2 && oneStateFigure(query);
@@ -1056,8 +1056,8 @@ export default function FetchGuide({
     }
     if (sort) {
       setQuery("");
-      setView({mode: "compare", query: oneStateFigure(query)
-        ? {...query, sort, rank: sort, guidance: undefined}
+      setView({mode: "compare", query: query.populationChange || oneStateFigure(query)
+        ? {...query, sort, rank: query.populationChange ? query.rank : sort, guidance: undefined}
         : {...query, guidance: "Which measure and year should I use to order the states?"}});
       return true;
     }
@@ -1148,6 +1148,12 @@ export default function FetchGuide({
         metrics: view.detail === "crime" ? ["violentCrime", "propertyCrime"] : view.detail ? [view.detail] : [],
         years: view.year ? [Number(view.year)] : [],
       } : undefined;
+    const change = populationChangeQuestion(question, previousStates);
+    if (change) {
+      setQuery("");
+      setView({mode: "compare", query: change});
+      return;
+    }
     if (relative && previousStates?.places.length) {
       const query = previousStates;
       const annual = query.metrics.every(key => ["population", "gdp", "gdpPerCapita", "propertyCrime", "violentCrime"].includes(key));
@@ -1162,7 +1168,7 @@ export default function FetchGuide({
         const years = relative.both ? [Math.min(anchor, year), Math.max(anchor, year)] : [year];
         if (!relative.both && view.mode === "editionStatistics") setView({...view, year: String(year)});
         else setView({mode: "compare", query: {...query, metrics: query.metrics.length ? query.metrics : ["population", "gdp"],
-          years, surveyPeriod: false, guidance: undefined}});
+          years, populationChange: undefined, surveyPeriod: false, guidance: undefined}});
       }
       return;
     }

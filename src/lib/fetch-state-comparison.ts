@@ -58,6 +58,7 @@ export type Comparison = {
   years: number[];
   guidance?: string;
   surveyPeriod?: boolean;
+  populationChange?: "residents" | "percent";
   editingStates?: boolean;
   rank?: "low" | "high";
   sort?: "low" | "high";
@@ -194,10 +195,59 @@ export function oneStateFigure(query: Comparison) {
     stateMeasures.some(m => m.key === query.metrics[0] && "table" in m));
 }
 
+function changePeriod(text: string, previous: number[] = []) {
+  const requested = (text.match(/\b(?:19|20)\d{2}\b/g) || []).map(Number);
+  const years = requested.length ? requested : previous;
+  if (years.length !== 1) return years.length ? [...years].sort((a, b) => a - b) : [2020, 2025];
+  const [year] = years;
+  return /\b(?:since|from) (?:19|20)\d{2}\b/i.test(text) ? [year, 2025] : [year - 1, year];
+}
+
+// Match whole population-ranking questions so a city, county, region, or other
+// measure mentioned alongside a state stays with its own data desk.
+export function populationChangeQuestion(text: string, prior?: Comparison): Comparison | undefined {
+  const unitReply = prior?.populationChange && /^(?:(?:what|how) about |and |show (?:me )?)?(?:by |in |as a |as )?(percent(?:age)?|number of (?:people|residents)|number|residents|people)(?: instead)?[?.!]*$/i.exec(text);
+  if (unitReply) return {...prior, populationChange: /percent/i.test(unitReply[1]) ? "percent" : "residents", guidance: undefined};
+  const periodReply = prior?.populationChange && /^(?:(?:what|how) about |and )?(?:(?:from|between|in|since|for) )?(?:19|20)\d{2}(?:\s*(?:[-–—]|to|through|and)\s*(?:19|20)\d{2})?(?: instead)?[?.!]*$/i.test(text);
+  if (periodReply) return {...prior, years: changePeriod(text), guidance: undefined};
+  if (!/\b(?:grew|growth|grow(?:ing)?|shrank|declined|gained|gain|added|lost|loss|increase|decrease|decline|drop)\b/i.test(text)) return;
+  const samePopulation = prior?.metrics.length === 1 && prior.metrics[0] === "population";
+  if (!samePopulation && !/\b(?:population|people|residents)\b/i.test(text)) return;
+  const mentions = stateMentions(text);
+  let subject = text.toLowerCase();
+  for (const mention of [...mentions].reverse()) {
+    subject = subject.slice(0, mention.index) + " PLACE " + subject.slice(mention.index + mention.name.length);
+  }
+  subject = subject.replace(/\s+/g, " ");
+  const national = /\b(?:(?:(?:across|among|in|of) )?all (?:the |50 )?states(?: and PLACE)?|nationwide|(?:in|across) (?:the )?(?:country|nation|United States|U\.?S\.?))(?=\W|$)/i;
+  const explicitNational = national.test(subject);
+  // Remove only whole location lists and year expressions. Other words such
+  // as “metro”, “county”, “jobs”, or “moved from” keep their original meaning.
+  const wording = subject.replace(national, " ")
+    .replace(/\b(?:(?:between|from|in)\s+)?(?:19|20)\d{2}\s*(?:[-–—]|to|through|and)\s*(?:19|20)\d{2}\b/gi, " ")
+    .replace(/\b(?:in|since|from|for) (?:19|20)\d{2}\b|\bthat year\b/gi, " ")
+    .replace(/\b(?:(?:of|among|between|in)\s+)?PLACE\b(?:\s*(?:,\s*(?:and |or )?|and |or |versus |vs\.? |&)PLACE\b)*/g, " ")
+    .replace(/[,.?!:]+/g, " ").trim().replace(/\s+/g, " ").toLowerCase();
+  const action = wording.replace(/^(?:which|what|who)\b(?: of (?:them|these states|those states)| (?:state|one))?\s*/, "");
+  const count = /^(?:added|gained|lost) (?:the )?(?:most|more) (?:people|residents|population)(?: by percentage)?$/.test(action);
+  const rate = /^(?:(?:grew|shrank|declined) (?:the )?(?:fastest|faster)(?: in population)?|(?:had|has|saw|recorded) (?:the )?(?:fastest|highest|largest|biggest) (?:population growth(?: rate)?|percentage (?:growth|increase|decline|drop|loss)(?: in population)?)|(?:is|was) (?:the )?fastest[- ]growing state by population)$/.test(action);
+  const gainOrLoss = /^(?:had|has|saw|recorded) (?:the )?(?:largest|biggest|greatest) (?:population (?:gain|loss)|(?:gain|loss) in population)$/.test(action);
+  if (!count && !rate && !gainOrLoss) return;
+  const named = [...new Set(mentions.map(m => m.state))];
+  const nationwide = explicitNational || (!named.length && /\bstates?\b/i.test(subject) && (!prior || prior.places.length < 2));
+  const places = nationwide ? states.filter(s => s.abbr !== "DC" || named.includes(s)) : named.length ? named : prior?.places;
+  if (!places?.length) return;
+  const retainPeriod = samePopulation && !explicitNational && (!named.length || prior.populationChange);
+  const period = changePeriod(text, retainPeriod ? prior.years : []);
+  const rank = /\b(?:lost|loss|shrank|declined|decline|drop)\b/.test(action) ? "low" : "high";
+  return {places, years: period, metrics: ["population"], rank,
+    populationChange: rate || /\bpercentage\b/.test(action) ? "percent" : "residents"};
+}
+
 // Use the destinations and rank flags captured with the answer the reader saw.
 export function stateResultDestination(query: Comparison, target: ResultRank | number, links: ChatLink[]): StateSite | StateSite[] | string {
-  if (!oneStateFigure(query)) return "Which measure and year should I use to find that state?";
-  if (target === "fastest") return "These figures rank levels. To compare growth, ask how population changed between two years.";
+  if (!query.populationChange && !oneStateFigure(query)) return "Which measure and year should I use to find that state?";
+  if (!query.populationChange && target === "fastest") return "These figures rank levels. To compare growth, ask how population changed between two years.";
   const byPath = new Map(query.places.map(state => ["/" + state.slug, state]));
   const rows = links.flatMap(link => {
     const state = byPath.get(link.href);
@@ -214,6 +264,10 @@ export function stateResultDestination(query: Comparison, target: ResultRank | n
   const matches = rows.filter(row => row.flags.includes(target) && row.flags.includes("available"));
   if (matches.length === 1 && rows.every(row => row.flags.includes("available"))) return matches[0].state;
   if (matches.length > 1 && rows.every(row => row.flags.includes("available"))) return matches.map(row => row.state);
+  if (query.populationChange) {
+    if (rows.every(row => row.flags.includes("available"))) return "No selected state recorded that kind of population change during this period.";
+    return "A growth ranking needs population figures for every selected state at both ends of the period.";
+  }
   return "A ranking needs a published figure for every state in the comparison for the same period.";
 }
 
@@ -326,6 +380,8 @@ export function comparisonQuestion(
     stateMeasures.some(m => "table" in m && metrics.includes(m.key)) &&
     /\b(growth|grew|grown|changed|trend|history|gone up|risen|increased|decreased|over time)\b/i.test(text);
   return {
+    populationChange: followup && (!metrics.length || metrics.length === 1 && metrics[0] === "population") &&
+      !latest && (!years.length || years.length === 2) && !rank && !unsupported ? prior.populationChange : undefined,
     sort: followup ? prior.sort : undefined,
     rank: rank || (asksForLowerFigure(text) ? "low" : followup ? prior.rank : undefined),
     surveyPeriod: singleSurveyPeriod || (followup && !latest && !years.length && prior?.surveyPeriod) || false,
