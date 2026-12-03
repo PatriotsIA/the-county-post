@@ -195,6 +195,8 @@ test("Watch News Now, in every masthead, always pulses and opens Featured Videos
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  // Finish the jump to the player before checking its visibility-triggered iframe.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await button.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   // The reader asked to watch, so the stream plays with sound.
