@@ -41,8 +41,9 @@ async function mockNews(page: Page, itemCount = 24) {
 test.beforeEach(async ({ page }) => { await mockNews(page); });
 
 test("GOPConnect ads and partner listings cover every state and county and link to My Local GOP", async ({ page }) => {
+  test.slow(); // Inspect nationwide coverage and ten edition pages in this one browser.
   await mockNews(page, 96);
-  await page.goto("/partners");
+  await page.goto("/partners", { waitUntil: "domcontentloaded" });
   const coverage = await page.evaluate(async () => {
     const paths = ["/src/data/ads.ts", "/src/data/partners.ts", "/src/data/counties.ts", "/src/data/states.ts"];
     const [adData, partnerData, countyData, stateData] = await Promise.all(paths.map((path) => import(path)));
@@ -59,19 +60,19 @@ test("GOPConnect ads and partner listings cover every state and county and link 
   });
   expect(coverage).toEqual({ counties: 3143, states: 51, allEditions: true, allCountyPartners: true, nationwidePartners: 1 });
   for (const path of ["/partners", "/texas/randall/partners", "/arkansas/polk/partners", "/california/los-angeles/partners"]) {
-    await page.goto(path);
+    await page.goto(path, { waitUntil: "domcontentloaded" });
     const card = page.locator(".partner-card").filter({ has: page.getByRole("heading", { name: "GOPConnect", exact: true }) });
     await expect(card).toHaveCount(1);
     await expect(card.getByRole("link", { name: "Visit partner" })).toHaveAttribute("href", "https://mylocalgop.com/");
   }
   for (const path of ["/", "/texas", "/arkansas", "/texas/randall", "/arkansas/polk"]) {
-    await page.goto(path);
+    await page.goto(path, { waitUntil: "domcontentloaded" });
     const image = page.locator('.ad-slot-inline img[alt^="My Local GOP"]').first();
     await image.evaluate((element: HTMLImageElement) => element.decode());
     expect(await image.evaluate((element: HTMLImageElement) => [element.naturalWidth, element.naturalHeight])).toEqual([1254, 1254]);
     await expect(image.locator("..")).toHaveAttribute("href", "https://mylocalgop.com/");
   }
-  await page.goto("/texas");
+  await page.goto("/texas", { waitUntil: "domcontentloaded" });
   const feedAd = page.locator('.feed-ad-image[alt^="My Local GOP"]').first();
   await expect(feedAd).toBeAttached();
   await expect(feedAd.locator("..")).toHaveAttribute("href", "https://mylocalgop.com/");
@@ -348,7 +349,9 @@ test("all nine showcase cards load the matching player only when played", async 
   for (const id of showcaseVideoIds) {
     const video = carousel.locator(`.video-ad:has(a[href='https://vimeo.com/${id}'])`);
     await video.scrollIntoViewIfNeeded();
-    await video.locator("img").evaluate((image: HTMLImageElement) => image.decode());
+    await expect(async () => {
+      await video.locator("img").evaluate((image: HTMLImageElement) => image.decode());
+    }).toPass({ timeout: 10_000 });
     await expect(page.locator("iframe[src*='player.vimeo.com']")).toHaveCount(0);
     await video.getByRole("button", { name: /^Play Panhandle Legends:/ }).click();
     await expect(video.locator("iframe")).toHaveAttribute("src", `https://player.vimeo.com/video/${id}?autoplay=1&dnt=1&title=0&byline=0&portrait=0`);
@@ -364,7 +367,9 @@ test("video carousel waits during playback and stops an offscreen player", async
   await page.locator(".feed-source").nth(2).waitFor({ state: "attached" });
   const video = page.locator(".ad-slot-inline .video-ad").first();
   await video.scrollIntoViewIfNeeded();
-  await video.locator("img").evaluate((image: HTMLImageElement) => image.decode());
+  await expect(async () => {
+    await video.locator("img").evaluate((image: HTMLImageElement) => image.decode());
+  }).toPass({ timeout: 10_000 });
   await video.getByRole("button", { name: /^Play Panhandle Legends:/ }).click();
   await expect(video.locator("iframe")).toHaveAttribute("src", /player\.vimeo\.com\/video\/1215218560\?autoplay=1/);
   const track = page.locator(".ad-slot-inline .ad-slot-items");

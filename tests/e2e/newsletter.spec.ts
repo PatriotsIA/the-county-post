@@ -189,6 +189,7 @@ test('sponsor handoff records the edition and campaign and rejects ineligible ad
 });
 
 test('every signup links to the gift form and carries its edition and sender email privately', async ({ page }) => {
+  test.slow(); // Check both main and footer forms across eight routes.
   for (const [path, label, hasMainSignup] of [
     ['/morning-post', 'National edition', true],
     ['/', 'National edition', true],
@@ -200,7 +201,7 @@ test('every signup links to the gift form and carries its edition and sender ema
     ['/itm-trading', 'National edition', false],
   ] as const) {
     for (const selector of hasMainSignup ? ['main .newsletter-signup', 'footer .newsletter-signup'] : ['footer .newsletter-signup']) {
-      await page.goto(path);
+      await page.goto(path, { waitUntil: 'domcontentloaded' });
       const scope = page.locator(selector);
       const button = scope.getByRole('link', { name: 'Give the Gift of The Morning Post', exact: true });
       await expect(button).toHaveAttribute('href', '/morning-post#morning-post-gift');

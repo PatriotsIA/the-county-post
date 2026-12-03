@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "postbuild": "node scripts/check-state-assets.mjs",
     "build": "tsc -b && node scripts/build-newsletter-assets.mjs && vite build && npm run seo:sitemap && node scripts/export-classifieds-ads.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
