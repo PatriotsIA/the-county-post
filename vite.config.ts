@@ -1,3 +1,4 @@
+import { stateAssets } from "./scripts/state-assets.ts";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import { publishedDataPreview } from "./scripts/dev/published-data.ts";
@@ -9,7 +10,7 @@ export default defineConfig(({ command, mode }) => {
     command === "serve" && mode === "development" && (allDesks || env.VITE_LOCAL_PUBLISHED_ATLAS === "true");
   return {
     cacheDir: mode === "test" ? "node_modules/.vite-browser-tests" : undefined,
-    plugins: [react(), preview && publishedDataPreview(allDesks)],
+    plugins: [stateAssets(), react(), preview && publishedDataPreview(allDesks)],
     envPrefix: ["VITE_", "RSS_2_API"],
   };
 });
