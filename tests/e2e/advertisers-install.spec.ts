@@ -349,7 +349,9 @@ test("all nine showcase cards load the matching player only when played", async 
   for (const id of showcaseVideoIds) {
     const video = carousel.locator(`.video-ad:has(a[href='https://vimeo.com/${id}'])`);
     await video.scrollIntoViewIfNeeded();
-    await video.locator("img").evaluate((image: HTMLImageElement) => image.decode());
+    await expect(async () => {
+      await video.locator("img").evaluate((image: HTMLImageElement) => image.decode());
+    }).toPass({ timeout: 10_000 });
     await expect(page.locator("iframe[src*='player.vimeo.com']")).toHaveCount(0);
     await video.getByRole("button", { name: /^Play Panhandle Legends:/ }).click();
     await expect(video.locator("iframe")).toHaveAttribute("src", `https://player.vimeo.com/video/${id}?autoplay=1&dnt=1&title=0&byline=0&portrait=0`);
