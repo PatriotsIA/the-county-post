@@ -59,6 +59,7 @@ export type Comparison = {
   guidance?: string;
   surveyPeriod?: boolean;
   changeUnit?: "amount" | "percent";
+  changeBasis?: "annual" | "yearly";
   editingStates?: boolean;
   rank?: "low" | "high";
   sort?: "low" | "high";
@@ -203,9 +204,35 @@ function changePeriod(text: string, previous: number[] = []) {
   return /\b(?:since|from) (?:19|20)\d{2}\b/i.test(text) ? [year, 2025] : [year - 1, year];
 }
 
+// An annual rate summarizes the endpoints. A year-by-year request asks for the observations in between.
+function changeTiming(text: string) {
+  const compound = /\b(?:compound(?:ed)? annual growth rate|CAGR)\b/i;
+  if (compound.test(text)) return {basis: "annual" as const, rate: true, text: text.replace(compound, "growth rate")};
+  const phrases = [
+    ["annual", /\b(?:on average (?:per|each|every|a) year|(?:each|every|per|a) year on average|average (?:annual(?:ized)?|yearly)|annualized|per year|annually|annual|on average)\b/i],
+    ["yearly", /\b(?:year[- ]by[- ]year|each year|every year|year[- ]over[- ]year|yearly)\b/i],
+    [undefined, /\b(?:overall|cumulative|(?:for|over) the (?:whole|full|entire) period)\b/i],
+  ] as const;
+  for (const [basis, phrase] of phrases) {
+    if (phrase.test(text)) return {basis, rate: false, text: text.replace(phrase, " ").replace(/\s+/g, " ").trim()};
+  }
+}
+
+export function stateChangeQuestion(text: string, prior?: Comparison, edition?: StateSite): (Comparison & {realGDP?: boolean}) | undefined {
+  const timing = changeTiming(text);
+  if (!timing) return stateChangeIntent(text, prior, edition);
+  const reply = timing.text.trim().replace(/[?.!,]+$/, "").trim();
+  const basisReply = /^(?:and|instead|please|(?:what|how) about(?: that)?|(?:what (?:is|was)|how much (?:is|was)) (?:that|it)|(?:can you )?show(?: me)?(?: (?:that|it|the (?:changes?|growth|figures|numbers)))?|break (?:it|that) down)?$/i;
+  const measureReply = /^(?:(?:what(?:['’]s| is| was)|show(?: me)?) )?(?:the )?(?:growth rate|change)(?: instead)?$/i;
+  if (prior?.changeUnit && (basisReply.test(reply) || measureReply.test(reply)))
+    return {...prior, changeBasis: timing.basis, changeUnit: timing.rate || /growth rate/i.test(reply) ? "percent" : prior.changeUnit, guidance: undefined};
+  const change = stateChangeIntent(timing.text, prior, edition);
+  if (change) return {...change, changeBasis: timing.basis, changeUnit: timing.rate ? "percent" : change.changeUnit};
+}
+
 // Match whole change questions so a city, county, region, or other
 // measure mentioned alongside a state stays with its own data desk.
-export function stateChangeQuestion(text: string, prior?: Comparison, edition?: StateSite): (Comparison & {realGDP?: boolean}) | undefined {
+function stateChangeIntent(text: string, prior?: Comparison, edition?: StateSite): (Comparison & {realGDP?: boolean}) | undefined {
   const previous = prior?.metrics.length === 1 ? prior.metrics[0] : undefined;
   const gdpContext = previous === "gdp" || previous === "gdpPerCapita";
   const unitReply = prior?.changeUnit && /^(?:(?:what|how) about |and |show (?:me )?)?(?:by |in |as a |as )?(percent(?:age)?|dollars?|dollar amount|number of (?:people|residents)|number|residents|people)(?: instead)?[?.!]*$/i.exec(text);
@@ -254,11 +281,12 @@ export function stateChangeQuestion(text: string, prior?: Comparison, edition?: 
     .replace(/['’]s\s+gdp/g, "gdp").replace(/\s+/g, " ").trim();
   const inDollars = /\b(?:in dollars?|by dollar amount|dollar (?:increase|gain|decline|loss|change))\b/.test(economicAction);
   const growth = economicAction.replace(/ (?:in dollars|by dollar amount|by percentage|as a percentage)$/, "");
-  const economicChange = /^(?:(?:had|has|saw|recorded) (?:the )?(?:fastest|faster|highest|higher|largest|larger|biggest|greatest) (?:dollar |percentage )?(?:gdp (?:growth(?: rate)?|gain|increase|decline|drop|loss)|(?:increase|decline|drop|gain|growth|loss)(?: in gdp)?)|(?:gdp )?(?:grew|shrank|declined|increased) (?:the )?(?:fastest|faster|most|more)|(?:how much did (?:the )?gdp (?:grow|change|increase|decrease)|how did (?:the )?gdp change)|(?:compare |show )?gdp (?:change|growth))$/.test(growth);
+  const economicChange = /^(?:(?:had|has|saw|recorded) (?:the )?(?:fastest|faster|highest|higher|largest|larger|biggest|greatest) (?:dollar |percentage )?(?:gdp (?:growth(?: rate)?|gain|increase|decline|drop|loss)|(?:increase|decline|drop|gain|growth|loss)(?: in gdp)?)|(?:gdp )?(?:grew|shrank|declined|increased) (?:the )?(?:fastest|faster|most|more)|(?:how much did (?:the )?gdp (?:grow|change|increase|decrease)|how did (?:the )?gdp change)|(?:compare |show )?gdp (?:change|growth)(?: rate)?|(?:(?:was|is) (?:the )?)?(?:(?:change|growth rate) (?:of|in) gdp|gdp growth rate))$/.test(growth);
   const count = /^(?:added|gained|lost) (?:the )?(?:most|more) (?:people|residents|population)(?: by percentage)?$/.test(action);
   const rate = /^(?:(?:grew|shrank|declined) (?:the )?(?:fastest|faster)(?: in population)?|(?:had|has|saw|recorded) (?:the )?(?:fastest|highest|largest|biggest) (?:population growth(?: rate)?|percentage (?:growth|increase|decline|drop|loss)(?: in population)?)|(?:is|was) (?:the )?fastest[- ]growing state by population)$/.test(action);
   const gainOrLoss = /^(?:had|has|saw|recorded) (?:the )?(?:largest|biggest|greatest) (?:population (?:gain|loss)|(?:gain|loss) in population)$/.test(action);
-  if (economic ? !economicChange : !count && !rate && !gainOrLoss) return;
+  const populationChange = /^(?:how much did (?:the )?population (?:grow|change)|(?:(?:was|is) (?:the )?)?(?:(?:change|growth rate) (?:of|in) population|population growth rate))$/.test(action);
+  if (economic ? !economicChange : !count && !rate && !gainOrLoss && !populationChange) return;
   const named = [...new Set(mentions.map(m => m.state))];
   const nationwide = explicitNational || (!named.length && /\bstates?\b/i.test(subject) && (!prior || prior.places.length < 2));
   const places = nationwide ? states.filter(s => s.abbr !== "DC" || named.includes(s)) : named.length ? named : prior?.places;
@@ -267,8 +295,8 @@ export function stateChangeQuestion(text: string, prior?: Comparison, edition?: 
   const period = changePeriod(text, retainPeriod ? prior.years : []);
   const rank = /\b(?:lost|loss|shrank|declined|decline|drop|decrease)\b/.test(action) ? "low" : "high";
   const percentage = economic ? !inDollars && /\b(?:growth|fastest|faster|percentage)\b/.test(economicAction)
-    : rate || /\bpercentage\b/.test(action);
-  return {places, years: period, metrics: [metric], rank, realGDP: economic && adjusted.test(text), changeUnit: percentage ? "percent" : "amount"};
+    : rate || /\b(?:percentage|growth rate)\b/.test(action);
+  return {places, years: period, metrics: [metric], rank, changeBasis: retainPeriod && (!named.length || !explicitGDP && !explicitPopulation) ? prior.changeBasis : undefined, realGDP: economic && adjusted.test(text), changeUnit: percentage ? "percent" : "amount"};
 }
 
 // Use the destinations and rank flags captured with the answer the reader saw.
@@ -406,9 +434,11 @@ export function comparisonQuestion(
   const surveyTrend =
     stateMeasures.some(m => "table" in m && metrics.includes(m.key)) &&
     /\b(growth|grew|grown|changed|trend|history|gone up|risen|increased|decreased|over time)\b/i.test(text);
+  const keepChange = followup && (!metrics.length || metrics.length === 1 && metrics[0] === prior.metrics[0]) &&
+    !latest && (!years.length || years.length === 2) && !rank && !unsupported;
   return {
-    changeUnit: followup && (!metrics.length || metrics.length === 1 && metrics[0] === prior.metrics[0]) &&
-      !latest && (!years.length || years.length === 2) && !rank && !unsupported ? prior.changeUnit : undefined,
+    changeUnit: keepChange ? prior.changeUnit : undefined,
+    changeBasis: keepChange ? prior.changeBasis : undefined,
     sort: followup ? prior.sort : undefined,
     rank: rank || (asksForLowerFigure(text) ? "low" : followup ? prior.rank : undefined),
     surveyPeriod: singleSurveyPeriod || (followup && !latest && !years.length && prior?.surveyPeriod) || false,

@@ -265,7 +265,7 @@ export function FetchStateComparison({
             update({
               ...query,
               metrics: [event.target.value as StateMeasure],
-              changeUnit: undefined,
+              changeUnit: undefined, changeBasis: undefined,
               years: [],
               guidance: undefined,
             })
@@ -286,7 +286,7 @@ export function FetchStateComparison({
           Population year
           <select
             value={years.length === 1 ? years[0] : years.length ? "" : 2025}
-            onChange={(event) => update({ ...query, changeUnit: undefined, years: [Number(event.target.value)] })}
+            onChange={(event) => update({ ...query, changeUnit: undefined, changeBasis: undefined, years: [Number(event.target.value)] })}
           >
             {(years.length > 1 || years.some((y) => y < 2020 || y > 2025)) && (
               <option value={years.length === 1 ? years[0] : ""}>{years.join(", ")}</option>

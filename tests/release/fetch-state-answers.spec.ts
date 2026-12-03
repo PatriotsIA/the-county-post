@@ -535,3 +535,74 @@ test("an absent GDP endpoint prevents ranking or winner navigation while publish
   await ask("What about 2020 to 2024?");
   await expect(result.locator("[data-fetch-winner]")).toHaveCount(1);
 });
+
+test("annual averages, actual yearly changes and full-period totals keep the geography and units", async ({page}) => {
+  const {ask, dialog} = await chat(page, "/texas/potter");
+  await ask("Which state had the fastest GDP growth from 2020 to 2025?");
+  const answer = dialog.getByRole("region", {name:"GDP change ranking"});
+  await expect(answer).toContainText("Texas had the largest percentage increase (61.68%)");
+  await ask("What was that per year?");
+  await expect(answer).toContainText("Texas had the largest percentage increase (10.09% per year)");
+  await ask("In dollars");
+  await expect(answer).toContainText("California had the largest increase ($244,239,240,400 per year)");
+  await ask("Just Texas");
+  await expect(answer).toContainText("GDP in Texas increased by $223,745,029,400 per year");
+  await ask("Show me each year");
+  const yearly = answer.getByRole("list", {name:"Texas yearly changes"});
+  const dollars = (v: number) => "$" + v.toLocaleString("en-US");
+  const tx = regional.areas["48000"].g;
+  await expect(yearly.getByRole("listitem")).toHaveText(tx.slice(1).map((value, i) =>
+    regional.years[i+1] + " · " + dollars(value*1000) + " · +" + dollars((value-tx[i])*1000)));
+  await ask("Over the full period");
+  await expect(yearly).toHaveCount(0);
+  await expect(answer).toContainText("GDP in Texas increased by $1,118,725,147,000.");
+  await expect(dialog.locator("select")).toHaveCount(0);
+});
+
+test("direct annual queries and a restored annual comparison retain their series and years", async ({page,context}) => {
+  const {ask,dialog} = await chat(page,"/ohio");
+  const firstQuestion = "What was the compound annual growth rate of GDP per capita in Texas from 2020 to 2025?";
+  await ask(firstQuestion);
+  const gdp = dialog.getByRole("region",{name:"GDP per capita change ranking"});
+  const tx = regional.areas["48000"];
+  const rate = 100 * ((tx.g[5]/tx.p[5]/(tx.g[0]/tx.p[0]))**0.2-1);
+  await expect(gdp).toContainText(rate.toFixed(2) + "% per year");
+  await expect(gdp.getByRole("link",{name:/Census population/})).toBeVisible();
+  const question = "What was the average annual change in population in California from 2020 to 2023?";
+  await ask(question);
+  const pop = stateData.California.population;
+  const average = ((pop[2020]-pop[2023])/3).toLocaleString("en-US",{maximumFractionDigits:2});
+  await expect(dialog.getByRole("region",{name:"Population change ranking"})).toContainText(average+" residents per year");
+  await dialog.getByRole("button",{name:"Past chats"}).click();
+  await expect(dialog.getByRole("button",{name:firstQuestion,exact:true})).toBeVisible();
+  await page.close();
+  const restored = await chat(await context.newPage(),"/maine");
+  await restored.dialog.getByRole("button",{name:"Continue last chat"}).click();
+  await restored.ask("By percentage instead");
+  const answer = restored.dialog.getByRole("region",{name:"Population change ranking"});
+  await expect(answer.getByRole("heading")).toHaveText("Population average annual change, 2020–2023");
+  await expect(answer).toContainText("Population in California decreased by");
+  await expect(answer).toContainText("compound annual growth rate");
+  await restored.ask("How much did GDP grow in Texas from 2020 to 2025?");
+  await expect(restored.dialog.getByRole("region",{name:"GDP change ranking"})).toContainText("GDP in Texas increased by $1,118,725,147,000.");
+});
+
+test("yearly figures expose gaps and percentage growth from zero stays unavailable", async ({page}) => {
+  const g: (number | null)[] = [...regional.areas["48000"].g];
+  g[0] = 0;
+  g[2] = null;
+  await page.route("**/*fetch-region-statistics*.json*", route => route.fulfill({json:{...regional,
+    areas:{...regional.areas,"48000":{...regional.areas["48000"],g}}}}));
+  const {ask,dialog} = await chat(page,"/maine");
+  await ask("What was the CAGR of GDP in Texas from 2020 to 2025?");
+  const answer = dialog.getByRole("region",{name:"GDP change ranking"});
+  await expect(answer).toContainText("zero starting value");
+  await expect(answer.locator("[data-fetch-winner]")).toHaveCount(0);
+  await ask("Show me each year");
+  const years = answer.getByRole("listitem");
+  await expect(years).toHaveCount(5);
+  await expect(years.nth(0)).toContainText("Unavailable");
+  await expect(years.nth(1)).toHaveText("2022 · Unavailable · Unavailable");
+  await expect(years.nth(2)).toHaveText(/2023 · \$[\d,]+ · Unavailable/);
+  await expect(years.nth(3)).toHaveText(/2024 · \$[\d,]+ · \+[\d.]+%/);
+});

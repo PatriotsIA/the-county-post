@@ -1181,7 +1181,7 @@ export default function FetchGuide({
         const years = relative.both ? [Math.min(anchor, year), Math.max(anchor, year)] : [year];
         if (!relative.both && view.mode === "editionStatistics") setView({...view, year: String(year)});
         else setView({mode: "compare", query: {...query, metrics: query.metrics.length ? query.metrics : ["population", "gdp"],
-          years, changeUnit: undefined, surveyPeriod: false, guidance: undefined}});
+          years, changeUnit: undefined, changeBasis: undefined, surveyPeriod: false, guidance: undefined}});
       }
       return;
     }
