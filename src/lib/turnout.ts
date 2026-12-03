@@ -24,8 +24,8 @@ type TurnoutDataset = {
 
 const turnoutUrl = import.meta.env.VITE_TURNOUT_DATA_URL?.trim() || "/data/turnout/latest.json";
 const turnoutCacheKey = "the-county-post.turnout.latest";
-
-let inMemoryDataset: TurnoutDataset | null = null;
+const stateUrls = import.meta.env.TURNOUT_STATE_URLS as Record<string, string>;
+const requests = new Map<string, Promise<TurnoutDataset>>();
 
 function isValidEntry(entry: unknown): entry is TurnoutEntry {
   if (!entry || typeof entry !== "object") return false;
@@ -64,43 +64,55 @@ function isValidDataset(dataset: unknown): dataset is TurnoutDataset {
   });
 }
 
-function readCachedDataset() {
+function readCachedDataset(key: string): TurnoutDataset | null {
   try {
-    const cached = window.localStorage.getItem(turnoutCacheKey);
-    if (!cached) return null;
-    const parsed = JSON.parse(cached);
-    return isValidDataset(parsed) ? parsed : null;
+    const raw = window.localStorage.getItem(key);
+    const dataset: unknown = raw && JSON.parse(raw);
+    return isValidDataset(dataset) ? dataset : null;
   } catch {
     return null;
   }
 }
 
-function writeCachedDataset(dataset: TurnoutDataset) {
-  try {
-    window.localStorage.setItem(turnoutCacheKey, JSON.stringify(dataset));
-  } catch {
-    // A full county dataset may exceed a browser's storage quota.
-  }
+function fetchDataset(url: string, key: string): Promise<TurnoutDataset> {
+  const previous = requests.get(url);
+  if (previous) return previous;
+  const pending = fetch(url, { cache: url === turnoutUrl ? "no-cache" : "default" })
+    .then(async response => {
+      if (!response.ok) throw new Error(`Turnout fetch failed: ${response.status}`);
+      const dataset: unknown = await response.json();
+      if (!isValidDataset(dataset)) throw new Error("Turnout payload schema mismatch.");
+      try {
+        window.localStorage.setItem(key, JSON.stringify(dataset));
+      } catch {
+        // Storage can be disabled or full; the downloaded data is still usable.
+      }
+      return dataset;
+    })
+    .catch(error => {
+      requests.delete(url);
+      throw error;
+    });
+  requests.set(url, pending);
+  return pending;
 }
 
-async function loadTurnoutDataset() {
-  if (inMemoryDataset) return inMemoryDataset;
-
-  try {
-    const response = await fetch(turnoutUrl, { cache: "no-cache" });
-    if (!response.ok) throw new Error(`Turnout fetch failed: ${response.status}`);
-    const dataset: unknown = await response.json();
-    if (!isValidDataset(dataset)) throw new Error("Turnout payload schema mismatch.");
-    inMemoryDataset = dataset;
-    writeCachedDataset(dataset);
-    return dataset;
-  } catch {
-    const cached = readCachedDataset();
-    if (cached) {
-      inMemoryDataset = cached;
-      return cached;
+async function loadTurnoutDataset(state?: string): Promise<TurnoutDataset> {
+  const key = `${turnoutCacheKey}.${state && stateUrls[state] ? state : "empty"}`;
+  const useSlice = state && turnoutUrl === "/data/turnout/latest.json";
+  if (useSlice) {
+    try {
+      return await fetchDataset(stateUrls[state] ?? stateUrls.empty, key);
+    } catch {
+      // Older bundles can outlive their versioned assets during a release.
     }
-    throw new Error("Unable to load turnout data.");
+  }
+  try {
+    return await fetchDataset(turnoutUrl, turnoutCacheKey);
+  } catch (error) {
+    const cached = (useSlice && readCachedDataset(key)) || readCachedDataset(turnoutCacheKey);
+    if (cached) return cached;
+    throw error;
   }
 }
 
@@ -114,7 +126,7 @@ export type CountyTurnoutSummary = {
 };
 
 export async function getCountyTurnoutHistoryByFips(fips: string): Promise<CountyTurnoutSummary[]> {
-  const dataset = await loadTurnoutDataset();
+  const dataset = await loadTurnoutDataset(fips.slice(0, 2));
   return dataset.elections
     .flatMap((election) => {
       const entry = election.byFips[fips];

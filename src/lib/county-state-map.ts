@@ -34,19 +34,33 @@ const usViewWidth = 400;
 const usViewHeight = 250;
 const viewPadding = 10;
 
-let atlasPromise: Promise<Topology> | undefined;
+const stateUrls = import.meta.env.COUNTY_MAP_URLS as Record<string, string>;
+const atlases = new Map<string, Promise<Topology>>();
 
-function loadAtlas() {
-  atlasPromise ??= fetch(atlasUrl).then(async (response) => {
+function loadAtlas(url = atlasUrl): Promise<Topology> {
+  const previous = atlases.get(url);
+  if (previous) return previous;
+  const pending = fetch(url).then(async response => {
     if (!response.ok) throw new Error("County map atlas is unavailable.");
-    return (await response.json()) as Topology;
+    const atlas: Topology = await response.json();
+    if (!atlas.transform || !Array.isArray(atlas.arcs) || !atlas.objects?.counties?.geometries || !atlas.objects?.states?.geometries) {
+      throw new Error("Invalid county map atlas.");
+    }
+    return atlas;
+  }).catch(error => {
+    atlases.delete(url);
+    throw error;
   });
-  return atlasPromise;
+  atlases.set(url, pending);
+  return pending;
 }
 
 export async function loadCountyStateMap(countyFips: string) {
-  const atlas = await loadAtlas();
   const stateFips = countyFips.slice(0, 2).padStart(2, "0");
+  const stateUrl = stateUrls[stateFips];
+  const atlas = stateUrl && !atlases.has(atlasUrl)
+    ? await loadAtlas(stateUrl).catch(() => loadAtlas())
+    : await loadAtlas();
   const selectedFips = countyFips.padStart(5, "0");
   const counties = atlas.objects.counties.geometries.filter((geometry) =>
     String(geometry.id || "").padStart(5, "0").startsWith(stateFips),
