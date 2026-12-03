@@ -198,3 +198,94 @@ test("all fifty states and DC show the sourced economic figures and property cri
   await ask("Compare property crime rates for all states and DC in 2025");
   await expect(dialog.locator("dd")).toHaveText(states.map(s => crimeRates[s.abbr][1].toLocaleString("en-US")));
 });
+
+test("plain-language narrowing keeps the statistic and year, then opens the lowest state", async ({page}) => {
+  const {ask, dialog} = await chat(page, "/texas/potter");
+  await ask("Which state has the highest GDP per capita in the country in 2023?");
+  await expect(dialog.getByText(/Highest: New York/)).toBeVisible();
+  await ask("Just New York and New Jersey");
+  await expect(dialog.locator("dt")).toHaveText(["New York", "New Jersey"]);
+  await expect(dialog.getByText(/2023 · current dollars per resident/)).toBeVisible();
+  await ask("Sort them from lowest to highest");
+  await expect(dialog.locator("dt")).toHaveText(["New Jersey", "New York"]);
+  await ask("Take me to the state with the lowest figure");
+  await expect(page).toHaveURL(/\/new-jersey$/);
+});
+
+test("a tied winner asks for a state, accepts an ordinal and keeps the reader in the chat until resolved", async ({page}) => {
+  const {ask, dialog} = await chat(page, "/ohio");
+  await ask("Compare county counts in Alabama, Florida, and Vermont");
+  await expect(dialog.locator("dd")).toHaveText(["67", "67", "14"]);
+  await ask("Open the winner");
+  await expect(dialog.getByText(/Alabama and Florida are tied/)).toBeVisible();
+  await ask("third");
+  await expect(dialog.getByText(/Which tied state should I open/)).toBeVisible();
+  await ask("the second one");
+  await expect(page).toHaveURL(/\/florida$/);
+});
+
+test("missing crime rates and ambiguous measures never navigate to an unrelated winner", async ({page}) => {
+  const {ask, dialog} = await chat(page, "/oregon");
+  await ask("Compare property crime rates in Maine and Alaska in 2022");
+  await expect(dialog.locator("dd")).toHaveText(["Unavailable", "Unavailable"]);
+  await ask("Open the winner");
+  await expect(dialog.getByText(/ranking needs a published figure for every state/)).toBeVisible();
+  await ask("What about 2025?");
+  await ask("Open the highest state");
+  await expect(page).toHaveURL(/\/alaska$/);
+  await page.getByRole("button", {name:"Ask Fetch",exact:true}).click();
+  await ask("Compare population and rent in Vermont and Texas");
+  await ask("Open the winner");
+  await expect(dialog.getByText(/Which measure and year/)).toBeVisible();
+  await expect(page).toHaveURL(/\/alaska$/);
+});
+
+test("a saved state comparison opens ordinal results in the reader's last displayed order", async ({page, context}) => {
+  const {ask, dialog} = await chat(page, "/");
+  await ask("Compare population in Oregon, Maine and Ohio in 2023");
+  await ask("Sort the states from highest to lowest");
+  await expect(dialog.locator("dt")).toHaveText(["Ohio", "Oregon", "Maine"]);
+  await dialog.getByRole("button", {name:"Past chats"}).click();
+  await expect(dialog.getByRole("button", {name:"Compare population in Oregon, Maine and Ohio in 2023", exact:true})).toBeVisible();
+  await page.close();
+  const other = await context.newPage();
+  const restored = await chat(other, "/texas");
+  await restored.dialog.getByRole("button", {name:"Continue last chat"}).click();
+  await restored.ask("Open the second result");
+  await expect(other).toHaveURL(/\/oregon$/);
+});
+
+test("switching from states to a county keeps GDP per capita or the requested offense rate and year", async ({page}) => {
+  const {ask, dialog} = await chat(page, "/maine");
+  await ask("Compare GDP per capita in Texas and California in 2023");
+  await ask("What about Potter County, Texas?");
+  await expect(dialog.getByRole("heading", {name:"Potter County, TX"})).toBeVisible();
+  await expect(dialog.getByText(/GDP per capita, 2023.*95,877 per resident/)).toBeVisible();
+  await ask("Compare property crime rates in Georgia and Florida in 2022");
+  await ask("What about Potter County, Texas?");
+  await expect(dialog.getByText(/No observation for 2022/)).toBeVisible();
+  await ask("Compare property crime rates in Georgia and Florida in 2025");
+  await ask("What about Potter County, Texas?");
+  await expect(dialog.getByText(/Reported property crime rate.*2,308.1 per 100,000/)).toBeVisible();
+});
+
+test("a nationwide sort orders all fifty state rows and opens the last state in that order", async ({page}) => {
+  const {ask, dialog} = await chat(page, "/ohio");
+  await ask("Which state has the highest population in the country in 2023?");
+  await ask("Sort the states from highest to lowest");
+  const ordered = states.filter(s => s.abbr !== "DC").sort((a, b) =>
+    stateData[b.name].population[2023] - stateData[a.name].population[2023]);
+  await expect(dialog.locator("dt:visible")).toHaveText(ordered.map(s => s.name));
+  await expect(dialog.locator("dd:visible")).toHaveText(ordered.map(s => stateData[s.name].population[2023].toLocaleString("en-US")));
+  await ask("Open the last state");
+  await expect(page).toHaveURL("/" + ordered.at(-1)!.slug);
+});
+
+test("a shared-name county clarification keeps GDP per capita and the selected year", async ({page}) => {
+  const {ask, dialog} = await chat(page, "/ohio");
+  await ask("Compare GDP per capita in Texas and California in 2023");
+  await ask("What about Potter County?");
+  await expect(dialog.getByText(/Which state is Potter County in/)).toBeVisible();
+  await ask("Texas");
+  await expect(dialog.getByText(/GDP per capita, 2023.*95,877 per resident/)).toBeVisible();
+});

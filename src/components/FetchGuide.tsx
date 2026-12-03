@@ -40,7 +40,7 @@ import { cityCrimeAnswer, crimeStatistic } from "../lib/fetch-city-crime";
 import { FetchAnswer, ResultLinks, type AnswerRequest } from "./FetchAnswer";
 import { tourLessons, tourTitles, type TourGuide } from "../data/fetch-lessons";
 import { atlasTopic, publishedMeasureQuestion } from "../lib/fetch-atlas-topics";
-import { addedStates, comparisonQuestion, explicitStateList, isSingleStateAnswer, nationalStateRanking, stateFigureSubject, stateScopeFollowup, type Comparison } from "../lib/fetch-state-comparison";
+import { addedStates, comparisonQuestion, explicitStateList, isSingleStateAnswer, nationalStateRanking, oneStateFigure, stateMeasures, stateResultDestination, stateFigureSubject, stateScopeFollowup, type Comparison } from "../lib/fetch-state-comparison";
 import { asksForGDPTotal, addCountiesToStateComparison, countyComparisonQuestion, countyJurisdictionWord, countyMeasures, regionalCountyComparison, linkedComparisonResults, placeLabel, type CountyComparison } from "../lib/fetch-county-comparison";
 import { FetchCountyComparison } from "./FetchCountyComparison";
 import { FetchStateComparison } from "./FetchStateComparison";
@@ -103,7 +103,7 @@ export type FetchView =
   | { mode: "regionOverlap"; left: string; right: string; subject: string }
   | { mode: "region"; ids: string[]; subject: string; state?: string; notice?: string; statistics?: boolean; year?: string }
   | { mode: "browse" }
-  | { mode: "compare"; query: Comparison; topic?: FigureTopic }
+  | { mode: "compare"; query: Comparison; topic?: FigureTopic; openChoices?: StateSite[] }
   | { mode: "compareCounties"; query: CountyComparison; regionalSource?: string; topic?: FigureTopic; annualRent?: boolean; percentGap?: "higher" | "lower"; choices?: ResultChoices; retryRanking?: ResultRank }
   | TourView
   | { mode: "answer"; lookup: AnswerRequest; recordDetails?: boolean }
@@ -256,7 +256,7 @@ export default function FetchGuide({
         ...turn.current,
         edition,
         text,
-        links: view.mode === "compareCounties" && sources.some(link => link.href === path)
+        links: (view.mode === "compareCounties" || view.mode === "compare") && sources.some(link => link.href === path)
           ? sources : [...sources, { label: "Open destination", href: path }],
         context: packContext({
           view,
@@ -1037,6 +1037,42 @@ export default function FetchGuide({
     return false;
   }
 
+  function followStateResults(question: string, current: Extract<View, {mode: "compare"}>) {
+    const sort = requestedSort(question);
+    const query = current.query;
+    if (sort) {
+      setQuery("");
+      setView({mode: "compare", query: oneStateFigure(query)
+        ? {...query, sort, rank: sort, guidance: undefined}
+        : {...query, guidance: "Which measure and year should I use to order the states?"}});
+      return true;
+    }
+    const target = requestedResult(question);
+    const choice = current.openChoices && !/^(?:19|20)\d{2}[.?!]*$/.test(question) ?
+      resultChoiceReply(question, {reason: "tie", places: current.openChoices}) : undefined;
+    const named = typeof target === "object" ? getExactSearchState(target.name.replace(/ edition$/, "")) : undefined;
+    if (!choice && (target === undefined || (typeof target === "object" && (!named || !query.places.includes(named))))) return false;
+    setQuery("");
+    if (choice && !choice.length) {
+      setView({...current, query: {...query, guidance: "Which tied state should I open? " + current.openChoices!.map(s => s.name).join(", ") + "."}});
+      return true;
+    }
+    const saved = historyPage === "transcript" ? transcript?.turns.at(-1)?.links : undefined;
+    const links = saved ?? Array.from(liveContent.current?.querySelectorAll<HTMLAnchorElement>("a[data-fetch-result]") || [])
+      .flatMap(anchor => readChatLink(anchor) || []);
+    const selected = choice && current.openChoices?.find(s => choice.includes(s) && query.places.includes(s));
+    const result = selected || named || (target !== undefined && typeof target !== "object" ? stateResultDestination(query, target, links) : undefined);
+    if (typeof result === "string") setView({mode: "compare", query: {...query, guidance: result}});
+    else if (Array.isArray(result)) {
+      setView({mode: "compare", openChoices: result, query: {...query, guidance: new Intl.ListFormat("en-US").format(result.map(s => s.name)) + " are tied. Which state should I open?"}});
+    } else if (result) {
+      const retained: View = {mode: "compare", query: {...query, guidance: undefined}};
+      updateView(retained);
+      go({to: "/" + result.slug, label: "the " + result.name + " edition"}, retained, links);
+    }
+    return true;
+  }
+
   function ask(text: string) {
     const original = text.trim();
     if (!original) return;
@@ -1079,6 +1115,7 @@ export default function FetchGuide({
         }
       }
     }
+    if (view.mode === "compare" && followStateResults(question, view)) return;
     if (regionalQuestion(original)) { setQuery(""); return; }
     const previousStates: Comparison | undefined = view.mode === "compare" ? view.query
       : view.mode === "editionStatistics" && view.state && !view.county ? {
@@ -1094,6 +1131,33 @@ export default function FetchGuide({
     const measureScope = previousStates && isSingleStateAnswer(previousStates)
       ? {state: previousStates.places[0], year: previousStates.years.length === 1 ? String(previousStates.years[0]) : undefined}
       : view.mode === "welcome" && !county ? {state} : undefined;
+    if (previousStates?.metrics.length === 1 && /^(?:(?:what|how) about|just|only) /i.test(question) && formalCountyReference(question)) {
+      const metric = previousStates.metrics[0];
+      const requestedYear = question.match(/\b(?:19|20)\d{2}\b/g);
+      if (oneStateFigure(previousStates) || requestedYear?.length === 1) {
+        const measure = stateMeasures.find(m => m.key === metric)!;
+        // State survey estimates end in 2024; the state's crime release covers 2025.
+        const year = (previousStates.surveyPeriod ? 2024 : previousStates.years[0])?.toString() ??
+          ("table" in measure ? "2024" : metric === "violentCrime" || metric === "propertyCrime" ? "2025" : undefined);
+        const detail = metric === "gdp" || metric === "gdpPerCapita" ? metric : undefined;
+        const countyAnswer = editionStatisticsQuestion(original, undefined, undefined, {...measureScope, detail, year});
+        if (countyAnswer?.county || countyAnswer?.matches?.length) {
+          if ("countyAtlas" in measure) {
+            const task: DeskTask = {desk: "data", teach: false, atlasChoice: {label: measure.label, ...measure.countyAtlas},
+              question: [measure.label, countyAnswer.year].filter(Boolean).join(" ")};
+            setQuery("");
+            if (countyAnswer.county) selectTask(task, countyAnswer.county);
+            else setView({mode: "place", task, matches: countyAnswer.matches!, text: "Which state is " + countyAnswer.matches![0].displayName + " in?"});
+            return;
+          }
+          if (metric === "population" || detail) {
+            setQuery("");
+            setView({...countyAnswer, mode: "editionStatistics"});
+            return;
+          }
+        }
+      }
+    }
     const addingStates = previousStates && addedStates(question);
     if (!addingStates) {
       const statistics = editionStatisticsQuestion(original, county, state, view.mode === "editionStatistics" ? view : undefined, measureScope);

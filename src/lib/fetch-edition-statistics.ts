@@ -64,12 +64,13 @@ export function editionStatisticsQuestion(text: string, home?: CountySite, state
   const namedState = stateSubject(place.replace(/^(?:the one )?in /i, ""));
   if (prior?.matches?.length && namedState && explicit == null) {
     const matches = prior.matches.filter(c => c.state === namedState);
-    return matches.length === 1 ? {county: matches[0], year: year || prior.year} : prior;
+    return matches.length === 1 ? {county: matches[0], detail: prior.detail, year: year || prior.year} : prior;
   }
   if (namedState) return {state: namedState, detail: explicit == null ? prior?.detail : undefined, year: year || (!explicit ? prior?.year : undefined)};
   const matches = countyMatches(formalCountyReference(place)?.place || place).filter(c => namesCounty(place, c));
   if (!matches.length) return;
   const scoped = matches.filter(c => c.state === preferred);
   const local = matches.length === 1 ? matches[0] : scoped.length === 1 ? scoped[0] : undefined;
-  return {county: local, matches: local ? undefined : matches, year: year || (!explicit ? prior?.year : undefined)};
+  const detail = explicit == null && (prior?.detail === "gdp" || prior?.detail === "gdpPerCapita") ? prior.detail : undefined;
+  return {county: local, matches: local ? undefined : matches, detail, year: year || (!explicit ? prior?.year : undefined)};
 }

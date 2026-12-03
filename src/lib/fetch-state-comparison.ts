@@ -1,4 +1,5 @@
-import { asksForLowerFigure, comparisonRank, placeCorrection, removalName } from "./fetch-comparison-followup";
+import type { ChatLink } from "./fetch-chat-context";
+import { asksForLowerFigure, comparisonRank, placeCorrection, removalName, type ResultRank } from "./fetch-comparison-followup";
 import { asksForGDPPerPerson, perPersonGDP } from "./fetch-survey-measures";
 import { getExactSearchState } from "../data/place-search";
 import { states, type StateSite } from "../data/states";
@@ -16,39 +17,39 @@ export const stateMeasures = [
   },
   { key: "gdp", label: "GDP in current dollars", pattern: /\b(?:GDP|gross domestic product)\b/i },
   { key: "gdpPerCapita", label: "GDP per capita", pattern: perPersonGDP },
-  { key: "violentCrime", label: "Reported violent crime rate", pattern: /\bviolent (?:offenses?|crime)\b/i },
-  { key: "propertyCrime", label: "Reported property crime rate", pattern: /\bproperty (?:offenses?|crime)\b/i },
+  { key: "violentCrime", countyAtlas: {domain: "public-safety", metric: "violent-crime-rate"}, label: "Reported violent crime rate", pattern: /\bviolent (?:offenses?|crime)\b/i },
+  { key: "propertyCrime", countyAtlas: {domain: "public-safety", metric: "property-crime-rate"}, label: "Reported property crime rate", pattern: /\bproperty (?:offenses?|crime)\b/i },
   {
     key: "counties",
     label: "Counties in the directory",
     pattern: countyCountQuestion,
   },
   {
-    key: "rent",
+    key: "rent", countyAtlas: {domain: "housing", metric: "median-gross-rent"},
     label: "Median monthly gross rent",
     table: "B25064",
     pattern: /\b(rent|rents|renting|rental)\b/i,
   },
-  { key: "perCapita", label: "Per capita income", table: "B19301", pattern: incomePerPerson },
+  { key: "perCapita", countyAtlas: {domain: "economy", metric: "per-capita-income"}, label: "Per capita income", table: "B19301", pattern: incomePerPerson },
   {
-    key: "income",
+    key: "income", countyAtlas: {domain: "economy", metric: "median-household-income"},
     label: "Median household income",
     table: "B19013",
     pattern: /household income|famil(?:y|ies) (?:earn|income)|how much .*earn|\bincomes?\b/i,
   },
   {
-    key: "homeValue",
+    key: "homeValue", countyAtlas: {domain: "housing", metric: "median-home-value"},
     label: "Median owner-occupied home value",
     table: "B25077",
     pattern: /(?:home|house|housing|property) (?:values?|prices?|costs?)|cost of (?:a )?(?:home|house)/i,
   },
   {
-    key: "age",
+    key: "age", countyAtlas: {domain: "demographics", metric: "median-age"},
     label: "Median age",
     table: "B01002",
     pattern: /\b(age|ages|older|younger|oldest|youngest)\b/i,
   },
-  { key: "households", label: "Households", table: "B11001", pattern: /\bhouseholds\b|household count/i },
+  { key: "households", countyAtlas: {domain: "demographics", metric: "households"}, label: "Households", table: "B11001", pattern: /\bhouseholds\b|household count/i },
 ] as const;
 export type StateMeasure = (typeof stateMeasures)[number]["key"];
 export type Comparison = {
@@ -59,6 +60,7 @@ export type Comparison = {
   surveyPeriod?: boolean;
   editingStates?: boolean;
   rank?: "low" | "high";
+  sort?: "low" | "high";
 };
 const names = states.flatMap((s) => [s.name, s.abbr]).sort((a, b) => b.length - a.length);
 const ambiguous = new Set([
@@ -136,8 +138,38 @@ export function isSingleStateAnswer(query: Comparison) {
 }
 
 function replacementStateList(text: string) {
-  const list = /^(?:what|how) about (.+?)[?.!]*$/i.exec(text)?.[1];
-  return !!list && explicitStateList(list) && namedStates(list).length > 1;
+  const list = /^(?:(?:what|how) about|(?:show (?:me )?)?(?:just|only)|narrow (?:it|that|them|the list) (?:down )?to) (.+?)(?:\s+(?:in|for) (?:19|20)\d{2})?[?.!]*$/i.exec(text)?.[1];
+  if (!list) return false;
+  const [match] = list.matchAll(stateList);
+  return match?.[0] === list && namedStates(list).length > 1;
+}
+
+export function oneStateFigure(query: Comparison) {
+  return query.metrics.length === 1 && (query.years.length <= 1 || !!query.surveyPeriod &&
+    stateMeasures.some(m => m.key === query.metrics[0] && "table" in m));
+}
+
+// Use the destinations and rank flags captured with the answer the reader saw.
+export function stateResultDestination(query: Comparison, target: ResultRank | number, links: ChatLink[]): StateSite | StateSite[] | string {
+  if (!oneStateFigure(query)) return "Which measure and year should I use to find that state?";
+  if (target === "fastest") return "These figures rank levels. To compare growth, ask how population changed between two years.";
+  const byPath = new Map(query.places.map(state => ["/" + state.slug, state]));
+  const rows = links.flatMap(link => {
+    const state = byPath.get(link.href);
+    if (!state || !link.result) return [];
+    byPath.delete(link.href);
+    return [{state, flags: link.result}];
+  });
+  if (byPath.size || !rows.length) return "The ranking is unavailable in that answer. Check the figures below, then ask again.";
+  if (typeof target === "number") {
+    const row = rows.at(target);
+    if (!row) return "That position is outside the list of states in this answer.";
+    return row.flags.includes("available") ? row.state : "That state has no figure for the requested period.";
+  }
+  const matches = rows.filter(row => row.flags.includes(target) && row.flags.includes("available"));
+  if (matches.length === 1 && rows.every(row => row.flags.includes("available"))) return matches[0].state;
+  if (matches.length > 1 && rows.every(row => row.flags.includes("available"))) return matches.map(row => row.state);
+  return "A ranking needs a published figure for every state in the comparison for the same period.";
 }
 
 export function stateScopeFollowup(text: string) {
@@ -266,6 +298,7 @@ export function comparisonQuestion(
     stateMeasures.some(m => "table" in m && metrics.includes(m.key)) &&
     /\b(growth|grew|grown|changed|trend|history|gone up|risen|increased|decreased|over time)\b/i.test(text);
   return {
+    sort: followup ? prior.sort : undefined,
     rank: rank || (asksForLowerFigure(text) ? "low" : followup ? prior.rank : undefined),
     surveyPeriod: singleSurveyPeriod || (followup && !latest && !years.length && prior?.surveyPeriod) || false,
     editingStates: /^compare (?:the )?states[?!.]*$/i.test(text) || (followup && !named.length && prior.editingStates) || undefined,

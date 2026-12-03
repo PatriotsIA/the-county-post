@@ -7,7 +7,7 @@ import { areaId, gdpPerResident, useStatistics } from "../lib/fetch-statistics-s
 import { stateData, populationSource } from "../lib/fetch-state-data";
 import { states } from "../data/states";
 import { getCountiesForState } from "../data/counties";
-import { isSingleStateAnswer, stateMeasures, type Comparison, type StateMeasure } from "../lib/fetch-state-comparison";
+import { isSingleStateAnswer, oneStateFigure, stateMeasures, type Comparison, type StateMeasure } from "../lib/fetch-state-comparison";
 
 const number = new Intl.NumberFormat("en-US");
 const money = new Intl.NumberFormat("en-US", {
@@ -30,6 +30,7 @@ export function FetchStateComparison({
   const { places, metrics, years } = query;
   const snapshot = useStatistics(metrics.includes("gdp") || metrics.includes("gdpPerCapita"));
   const single = isSingleStateAnswer(query);
+  const comparable = oneStateFigure(query);
   const large = places.length > 8;
   const [editorOpen, setEditorOpen] = useState(false);
   const showSources = topic === "sources";
@@ -107,21 +108,34 @@ export function FetchStateComparison({
                   {values.some(v => v.value === undefined) && <p>Figures are unavailable for the requested period for at least one state.</p>}
                 </section>
               );
-              const rows = (
-                  <dl>
-                    {places.map((state, i) => (
-                      <div key={state.slug}>
-                        <dt>{large ? <Link to={"/" + state.slug} onClick={onNavigate}>{state.name}</Link> : state.name}</dt>
-                        <dd>
-                          {values[i].value === undefined ? "Unavailable" : format(values[i].value!)}
-                          {values[i].margin !== undefined && <small> ±{format(values[i].margin!)}</small>}
-                          {(topic === "margin" || topic === "reliability") && values[i].value !== undefined && values[i].margin !== undefined &&
-                            <small>Range using the published margin: {format(values[i].value! - values[i].margin!)} to {format(values[i].value! + values[i].margin!)}.</small>}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-              );
+              const figures = values.flatMap(row => row.value ?? []);
+              const complete = figures.length === places.length;
+              const high = complete ? Math.max(...figures) : undefined;
+              const low = complete ? Math.min(...figures) : undefined;
+              const display = places.map((state, i) => ({state, ...values[i]}));
+              if (comparable && query.sort) display.sort((a, b) => {
+                if (a.value === undefined) return b.value === undefined ? 0 : 1;
+                if (b.value === undefined) return -1;
+                return query.sort === "low" ? a.value - b.value : b.value - a.value;
+              });
+              const rows = <dl>{display.map(({state, value, margin}) => (
+                <div key={state.slug}>
+                  <dt>{(large || comparable) ? <Link to={"/" + state.slug} onClick={onNavigate}
+                    aria-label={large ? state.name : "Open the " + state.name + " edition"}
+                    data-fetch-result={comparable ? state.name : undefined}
+                    data-fetch-available={comparable && value !== undefined || undefined}
+                    data-fetch-low={comparable && complete && value === low || undefined}
+                    data-fetch-high={comparable && complete && value === high || undefined}
+                    data-fetch-winner={comparable && complete && value === (query.rank === "low" ? low : high) || undefined}>
+                    {state.name}</Link> : state.name}</dt>
+                  <dd>
+                    {value === undefined ? "Unavailable" : format(value)}
+                    {margin !== undefined && <small> ±{format(margin)}</small>}
+                    {(topic === "margin" || topic === "reliability") && value !== undefined && margin !== undefined &&
+                      <small>Range using the published margin: {format(value - margin)} to {format(value + margin)}.</small>}
+                  </dd>
+                </div>
+              ))}</dl>;
               const [a, b] = values.map((v) => v.value);
               return (
                 <section key={m.key + year} className="fetch-measure">
@@ -141,11 +155,8 @@ export function FetchStateComparison({
                   ) : (
                     <>
                       {values.length > 2 &&
-                        values.every((v) => v.value !== undefined) &&
+                        high !== undefined && low !== undefined &&
                         (() => {
-                          const figures = values.map((v) => v.value!);
-                          const high = Math.max(...figures),
-                            low = Math.min(...figures);
                           const at = (value: number) =>
                             places
                               .filter((_, i) => figures[i] === value)
@@ -170,7 +181,7 @@ export function FetchStateComparison({
                       )}
                     </>
                   )}
-                  {large && <details><summary>Figures for all {places.length} {places.some(s => s.abbr === "DC") ? "editions" : "states"}</summary>{rows}</details>}
+                  {large && <details open={query.sort ? true : undefined}><summary>Figures for all {places.length} {places.some(s => s.abbr === "DC") ? "editions" : "states"}</summary>{rows}</details>}
                   {source}
                   {"table" in m && <small>± shows the survey’s margin of error.</small>}
                 </section>
@@ -285,7 +296,7 @@ export function FetchStateComparison({
       )}
       </>}
       </details>}
-      {!large && places.map((s) => (
+      {!large && (!comparable || showSources) && places.map((s) => (
         <Link key={s.slug} to={"/" + s.slug} onClick={onNavigate}>
           Open the {s.name} edition
         </Link>
