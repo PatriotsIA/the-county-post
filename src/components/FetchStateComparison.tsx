@@ -1,3 +1,4 @@
+import { percentGapAnswer } from "../lib/fetch-comparison-followup";
 import { FetchComparisonOverview } from "./FetchRegionStatistics";
 import type { FigureTopic } from "../lib/fetch-figure-help";
 import { useState } from "react";
@@ -19,11 +20,13 @@ const money = new Intl.NumberFormat("en-US", {
 export function FetchStateComparison({
   query,
   topic,
+  percentGap,
   update,
   onNavigate,
 }: {
   query: Comparison;
   topic?: FigureTopic;
+  percentGap?: "higher" | "lower";
   update: (next: Comparison) => void;
   onNavigate: () => void;
 }) {
@@ -101,7 +104,7 @@ export function FetchStateComparison({
                 {m.key === "gdpPerCapita" && <> · <a href={snapshot.data!.census} target="_blank" rel="noreferrer">Census population estimates</a></>}
               </>;
               if (showSources) return (
-                <section key={m.key + year} className="fetch-measure" aria-label={"Sources for " + m.label}>
+                <section key={m.key + year} className="fetch-measure" data-fetch-year={year || undefined} aria-label={"Sources for " + m.label}>
                   <h4>{m.label}</h4>
                   <p>{source}</p>
                   <p>{period} · {places.map(place => place.name).join(", ")}</p>
@@ -138,9 +141,12 @@ export function FetchStateComparison({
               ))}</dl>;
               const [a, b] = values.map((v) => v.value);
               return (
-                <section key={m.key + year} className="fetch-measure">
+                <section key={m.key + year} className="fetch-measure" data-fetch-year={year || undefined}>
                   <h4>{m.label}</h4>
                   <p>{period}</p>
+                  {percentGap && comparable && places.length === 2 && <p>{a === undefined || b === undefined
+                    ? "A percentage difference needs a published figure for both states for the same period."
+                    : percentGapAnswer(percentGap, {name: places[0].name, value: a, text: format(a)}, {name: places[1].name, value: b, text: format(b)})}</p>}
                   {!large && rows}
 
                   {values.every((v) => v.value === undefined) ? (

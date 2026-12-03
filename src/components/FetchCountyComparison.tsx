@@ -2,7 +2,7 @@ import { FetchComparisonOverview } from "./FetchRegionStatistics";
 import type { FigureTopic } from "../lib/fetch-figure-help";
 import { countyTrend, matchingYears } from "../lib/fetch-county-trend";
 import { FetchCountySources } from "./FetchCountySources";
-import type { ResultChoices } from "../lib/fetch-comparison-followup";
+import { percentGapAnswer, type ResultChoices } from "../lib/fetch-comparison-followup";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FetchCompoundFigures } from "./FetchCompoundFigures";
 import { Link } from "react-router-dom";
@@ -212,17 +212,8 @@ function CountyFigures({
     if (!comparable || entries.length !== 2) {
       percentAnswer = "A percentage difference needs two comparable figures for the same period with complete coverage.";
     } else {
-      const [a, b] = entries;
-      const baseline = (percentGap === "higher" ? a.value! <= b.value! : a.value! >= b.value!) ? a : b;
-      const other = baseline === a ? b : a;
-      if (baseline.value! <= 0) percentAnswer = "The baseline for " + label(baseline.place) + " is zero or negative, so a relative percentage would be misleading.";
-      else {
-        const percent = Math.abs(other.value! - baseline.value!) / baseline.value! * 100;
-        const formatted = percent.toLocaleString("en-US", {maximumFractionDigits: 2});
-        percentAnswer = percent === 0 ? "The percentage difference is 0%." :
-          label(other.place) + " is " + (formatted === "0" ? "less than 0.01" : formatted) + "% " + percentGap + " than " + label(baseline.place) + ".";
-        percentAnswer += " The baseline is " + label(baseline.place) + " (" + baseline.row!.text + ").";
-      }
+      const [a, b] = entries.map(entry => ({name: label(entry.place), value: entry.value!, text: entry.row!.text}));
+      percentAnswer = percentGapAnswer(percentGap, a, b);
     }
   }
   const periods = trend ? [...new Set([trend.from, trend.to].filter(Boolean))] : year ? [year] : [];
