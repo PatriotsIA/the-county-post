@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { stateChangeQuestion, type Comparison } from "../../src/lib/fetch-state-comparison";
 import { states } from "../../src/data/states";
 import { getCountiesForState } from "../../src/data/counties";
 import regional from "../../src/data/fetch-region-statistics.json" with { type: "json" };
@@ -605,4 +606,90 @@ test("yearly figures expose gaps and percentage growth from zero stays unavailab
   await expect(years.nth(1)).toHaveText("2022 · Unavailable · Unavailable");
   await expect(years.nth(2)).toHaveText(/2023 · \$[\d,]+ · Unavailable/);
   await expect(years.nth(3)).toHaveText(/2024 · \$[\d,]+ · \+[\d.]+%/);
+});
+
+test("a reader can find the biggest year in dollars, switch to the fastest percentage, and ask about losses", async ({page}) => {
+  const {ask, dialog} = await chat(page, "/texas/potter");
+  await ask("How much did GDP grow in Texas from 2020 to 2025?");
+  const answer = dialog.getByRole("region", {name:"GDP change ranking"});
+  await expect(answer).toContainText("GDP in Texas increased");
+  await ask("Show me each year");
+  await expect(answer.getByRole("listitem")).toHaveCount(5);
+  await ask("Which year grew the most?");
+  await expect(answer.locator("dd")).toHaveText("+$362,858,362,0002021–2022");
+  await ask("Which year grew fastest?");
+  await expect(answer.locator("dd")).toHaveText("+17.51%2020–2021");
+  await ask("What about the biggest drop?");
+  await expect(answer).toContainText("Texas recorded no yearly decline");
+  await expect(answer.locator("[data-fetch-winner]")).toHaveCount(0);
+  await ask("Show me each year");
+  await expect(answer.getByRole("listitem")).toHaveCount(5);
+  await expect(dialog.locator("select")).toHaveCount(0);
+});
+
+test("direct peak questions use both per-capita denominators and resume across state editions", async ({page,context}) => {
+  const {ask,dialog} = await chat(page,"/maine");
+  const question = "In which year did GDP per capita grow the fastest in Texas and Ohio from 2020 to 2025?";
+  await ask(question);
+  const answer = dialog.getByRole("region",{name:"GDP per capita change ranking"});
+  const ranked = (["48000","39000"] as const).map(id => {
+    const row = regional.areas[id];
+    const levels = row.g.map((n,i) => n * 1000 / row.p[i]);
+    const changes = levels.slice(1).map((n,i) => (n-levels[i])/levels[i]*100);
+    const best = Math.max(...changes);
+    const i = changes.indexOf(best);
+    return {state:id === "48000" ? "Texas" : "Ohio",best,period:regional.years[i]+"–"+regional.years[i+1]};
+  }).sort((a,b) => b.best-a.best);
+  await expect(answer.locator("dt")).toHaveText(ranked.map(r => r.state));
+  await expect(answer.locator("dd small")).toHaveText(ranked.map(r => r.period));
+  await expect(answer.locator("dd")).toHaveText(ranked.map(r => "+"+r.best.toFixed(2)+"%"+r.period));
+  await dialog.getByRole("button",{name:"Past chats"}).click();
+  await expect(dialog.getByRole("button",{name:question,exact:true})).toBeVisible();
+  await page.close();
+  const nextPage = await context.newPage();
+  const saved = await chat(nextPage, "/alaska");
+  await saved.dialog.getByRole("button",{name:"Continue last chat"}).click();
+  await saved.ask("In dollars");
+  const restored = saved.dialog.getByRole("region",{name:"GDP per capita change ranking"});
+  await expect(restored.getByRole("heading")).toHaveText("Largest one-year increase in GDP per capita, 2020–2025");
+  const destination = await restored.locator("[data-fetch-winner]").getAttribute("href");
+  await saved.ask("Open the winner");
+  await expect(nextPage).toHaveURL(destination!);
+});
+
+test("ties and missing middle years keep state and year winners honest", async ({page}) => {
+  const areas = {...regional.areas, "48000":{...regional.areas["48000"],g:[10,20,18,28,29,30]},
+    "39000":{...regional.areas["39000"],g:[10,15,null,35,40,45]}};
+  await page.route("**/*fetch-region-statistics*.json*",r => r.fulfill({json:{...regional,areas}}));
+  const {ask,dialog} = await chat(page,"/ohio");
+  await ask("Which year had the biggest increase in GDP in Texas and Ohio from 2020 to 2025?");
+  const answer = dialog.getByRole("region",{name:"GDP change ranking"});
+  await expect(answer.locator("dd small")).toHaveText(["2020–2021 and 2022–2023","Incomplete yearly figures"]);
+  await expect(answer.locator("[data-fetch-winner]")).toHaveCount(0);
+  await ask("Open the winner");
+  await expect(dialog).toContainText("a comparable change for every year and state");
+  await expect(page).toHaveURL("/ohio");
+  await ask("Just Texas");
+  await expect(answer.locator("[data-fetch-winner]")).toHaveText("Texas");
+  await ask("Which year had the biggest drop?");
+  await expect(answer.locator("dd")).toHaveText("-$2,0002021–2022");
+  await ask("When did California lose the most residents from 2020 to 2025?");
+  const pop = dialog.getByRole("region",{name:"Population change ranking"});
+  const counts = Object.values(stateData.California.population);
+  const changes = counts.slice(1).map((value,i) => value-counts[i]);
+  const i = changes.indexOf(Math.min(...changes));
+  await expect(pop.locator("dd small")).toHaveText(regional.years[i]+"–"+regional.years[i+1]);
+  await expect(pop.locator("dd")).toContainText(Math.min(...changes).toLocaleString("en-US")+" residents");
+});
+
+test("year questions with a county, region, news topic or different statistic keep their own subject", () => {
+  const previous: Comparison = {places:[states.find(s => s.abbr === "TX")!], metrics:["gdp"],
+    years:[2020,2025], changeUnit:"amount", changeBasis:"yearly"};
+  for (const question of [
+    "Which year had the biggest increase in GDP in Potter County, Texas?",
+    "Which year had the biggest drop in GDP in the Texas Panhandle?",
+    "Which year saw the biggest jump in news articles in Texas?",
+    "When did the unemployment rate in Texas grow the most?",
+    "Which year had the biggest increase in population in dollars in Ohio?",
+  ]) expect(stateChangeQuestion(question,previous), question).toBeUndefined();
 });

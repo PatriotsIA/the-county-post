@@ -59,7 +59,7 @@ export type Comparison = {
   guidance?: string;
   surveyPeriod?: boolean;
   changeUnit?: "amount" | "percent";
-  changeBasis?: "annual" | "yearly";
+  changeBasis?: "annual" | "yearly" | "peak";
   editingStates?: boolean;
   rank?: "low" | "high";
   sort?: "low" | "high";
@@ -227,12 +227,17 @@ export function stateChangeQuestion(text: string, prior?: Comparison, edition?: 
   if (prior?.changeUnit && (basisReply.test(reply) || measureReply.test(reply)))
     return {...prior, changeBasis: timing.basis, changeUnit: timing.rate || /growth rate/i.test(reply) ? "percent" : prior.changeUnit, guidance: undefined};
   const change = stateChangeIntent(timing.text, prior, edition);
-  if (change) return {...change, changeBasis: timing.basis, changeUnit: timing.rate ? "percent" : change.changeUnit};
+  if (!change) return;
+  const asksForYear = /^(?:(?:in )?(?:which|what) year|when)\b/i.test(text);
+  return {...change, changeBasis: asksForYear && change.changeBasis === "peak" ? "peak" : timing.basis,
+    changeUnit: timing.rate ? "percent" : change.changeUnit};
 }
 
 // Match whole change questions so a city, county, region, or other
 // measure mentioned alongside a state stays with its own data desk.
 function stateChangeIntent(text: string, prior?: Comparison, edition?: StateSite): (Comparison & {realGDP?: boolean}) | undefined {
+  if (prior?.changeBasis === "peak" && /^(?:(?:what|how) about |and )(?:the )?(?:biggest|largest|greatest) (?:drop|decline|loss|gain|increase|jump)[?.!]*$/i.test(text))
+    text = text.replace(/^(?:(?:what|how) about |and )/i, "Which year had ");
   const previous = prior?.metrics.length === 1 ? prior.metrics[0] : undefined;
   const gdpContext = previous === "gdp" || previous === "gdpPerCapita";
   const unitReply = prior?.changeUnit && /^(?:(?:what|how) about |and |show (?:me )?)?(?:by |in |as a |as )?(percent(?:age)?|dollars?|dollar amount|number of (?:people|residents)|number|residents|people)(?: instead)?[?.!]*$/i.exec(text);
@@ -250,7 +255,7 @@ function stateChangeIntent(text: string, prior?: Comparison, edition?: StateSite
   const adjusted = /\b(?:real|inflation[- ]adjusted|adjusted for inflation|after inflation|constant[- ]dollars?|chained(?:[- ]dollars?)?)\b/i;
   if (prior?.changeUnit && gdpContext && /^(?:(?:what|how) about |(?:can you )?adjust (?:it |that )?for )?(?:real gdp|inflation|after inflation|adjusted for inflation|inflation[- ]adjusted)(?: instead)?[?.!]*$/i.test(text))
     return {...prior, realGDP: true};
-  if (!/\b(?:grew|growth|grow(?:ing)?|shrank|declined|gained|gain|added|lost|loss|increase|decrease|decline|drop|change(?:d)?)\b/i.test(text)) return;
+  if (!/\b(?:grew|growth|grow(?:ing)?|shrank|shrink|fell|fall|declined|gained|gain|add(?:ed)?|lose|lost|loss|jump|increase(?:d)?|decrease(?:d)?|decline|drop(?:ped)?|change(?:d)?)\b/i.test(text)) return;
   if (edition) text = text.replace(/\b(?:my|our|this) state\b/gi, edition.name)
     .replace(/\bhere\s+(?=in )/gi, "").replace(/\bhere\b/gi, "in " + edition.name);
   const explicitGDP = /\b(?:gdp|gross domestic product|economy|economies|economic growth)\b/i.test(text);
@@ -286,17 +291,31 @@ function stateChangeIntent(text: string, prior?: Comparison, edition?: StateSite
   const rate = /^(?:(?:grew|shrank|declined) (?:the )?(?:fastest|faster)(?: in population)?|(?:had|has|saw|recorded) (?:the )?(?:fastest|highest|largest|biggest) (?:population growth(?: rate)?|percentage (?:growth|increase|decline|drop|loss)(?: in population)?)|(?:is|was) (?:the )?fastest[- ]growing state by population)$/.test(action);
   const gainOrLoss = /^(?:had|has|saw|recorded) (?:the )?(?:largest|biggest|greatest) (?:population (?:gain|loss)|(?:gain|loss) in population)$/.test(action);
   const populationChange = /^(?:how much did (?:the )?population (?:grow|change)|(?:(?:was|is) (?:the )?)?(?:(?:change|growth rate) (?:of|in) population|population growth rate))$/.test(action);
-  if (economic ? !economicChange : !count && !rate && !gainOrLoss && !populationChange) return;
+  // The question asks for a year within each selected place. Match the whole
+  // subject after place and period removal so county or article requests keep their scope.
+  const yearSubject = (economic ? economicAction : action).replace(/^(?:in )?(?:what|which) year\b|^when\b/, "year")
+    .replace(/['’]s population/g, "population").replace(/ (?:in dollars|by percentage|as a percentage)$/, "");
+  const peakVerb = /^year (?:did )?(?:(?:the )?(?:gdp|population|it) )?(?:grow|grew|increase[ds]?|shrank|shrink|fall|fell|decline[ds]?|drop(?:ped)?) (?:the )?(?:most|fastest)$/.test(yearSubject);
+  const peakCount = /^year (?:did )?(?:it )?(?:lose|lost|gain|gained|add|added) (?:the )?most (?:people|residents)$/.test(yearSubject);
+  const peakNoun = /^year (?:had|saw|recorded) (?:the )?(?:biggest|largest|greatest|fastest) (?:percentage |dollar )?(?:(?:gdp|population) )?(?:increase|gain|jump|growth|growth rate|drop|decline|loss)(?: in (?:gdp|population))?$/.test(yearSubject);
+  const peak = (peakVerb || peakNoun || peakCount) && (economic || !inDollars);
+  if (!peak && (economic ? !economicChange : !count && !rate && !gainOrLoss && !populationChange)) return;
   const named = [...new Set(mentions.map(m => m.state))];
   const nationwide = explicitNational || (!named.length && /\bstates?\b/i.test(subject) && (!prior || prior.places.length < 2));
-  const places = nationwide ? states.filter(s => s.abbr !== "DC" || named.includes(s)) : named.length ? named : prior?.places;
+  const places = nationwide ? states.filter(s => s.abbr !== "DC" || named.includes(s)) : named.length ? named : prior?.places ?? (peak && edition ? [edition] : undefined);
   if (!places?.length) return;
   const retainPeriod = prior && (metric === previous || prior.changeUnit) && !explicitNational && (!named.length || prior.changeUnit);
   const period = changePeriod(text, retainPeriod ? prior.years : []);
-  const rank = /\b(?:lost|loss|shrank|declined|decline|drop|decrease)\b/.test(action) ? "low" : "high";
+  const rank = /\b(?:lose|lost|loss|shrank|shrink|fell|fall|decline[ds]?|drop(?:ped)?|decrease[ds]?)\b/.test(action) ? "low" : "high";
+  if (peak) {
+    const explicitRate = /\b(?:fastest|percentage|growth rate)\b/.test(action);
+    const previousUnit = previous === metric && (!named.length || !explicitGDP && !explicitPopulation) ? prior?.changeUnit : undefined;
+    const changeUnit = inDollars || peakCount ? "amount" : explicitRate ? "percent" : previousUnit ?? "amount";
+    return {places, years: period, metrics: [metric], rank, changeBasis: "peak", changeUnit, realGDP: economic && adjusted.test(text)};
+  }
   const percentage = economic ? !inDollars && /\b(?:growth|fastest|faster|percentage)\b/.test(economicAction)
     : rate || /\b(?:percentage|growth rate)\b/.test(action);
-  return {places, years: period, metrics: [metric], rank, changeBasis: retainPeriod && (!named.length || !explicitGDP && !explicitPopulation) ? prior.changeBasis : undefined, realGDP: economic && adjusted.test(text), changeUnit: percentage ? "percent" : "amount"};
+  return {places, years: period, metrics: [metric], rank, changeBasis: retainPeriod && prior.changeBasis !== "peak" && (!named.length || !explicitGDP && !explicitPopulation) ? prior.changeBasis : undefined, realGDP: economic && adjusted.test(text), changeUnit: percentage ? "percent" : "amount"};
 }
 
 // Use the destinations and rank flags captured with the answer the reader saw.
@@ -321,7 +340,8 @@ export function stateResultDestination(query: Comparison, target: ResultRank | n
   if (matches.length > 1 && rows.every(row => row.flags.includes("available"))) return matches.map(row => row.state);
   if (query.changeUnit) {
     if (rows.every(row => row.flags.includes("available"))) return "No selected state recorded that kind of change during this period.";
-    return "A growth ranking needs figures for every selected state at both ends of the period.";
+    return query.changeBasis === "peak" ? "A yearly ranking needs a comparable change for every year and state in the question."
+      : "A growth ranking needs figures for every selected state at both ends of the period.";
   }
   return "A ranking needs a published figure for every state in the comparison for the same period.";
 }
