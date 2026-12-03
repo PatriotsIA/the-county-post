@@ -79,7 +79,7 @@ export function placeCorrection(text: string) {
 
 export function requestedSort(question: string, trend = false) {
   const text = question.trim().toLowerCase().replace(/[.?!]+$/, "").replace(/,? please$/, "");
-  const match = /^(?:please )?(?:sort|rank|order|list|put|show) (?:them |these |the (?:counties|places|results) )?(?:in order |by (?:rent|price|value) )?(?:from )?(.+)$/.exec(text);
+  const match = /^(?:please )?(?:sort|rank|order|list|put|show) (?:them |these |the (?:states|counties|places|results) )?(?:in order |by (?:rent|price|value) )?(?:from )?(.+)$/.exec(text);
   let order = match?.[1] || text;
   if (trend) {
     if (/^by (?:growth|change)$/.test(order)) return "high";
@@ -94,9 +94,11 @@ const ordinals = ["first", "second", "third", "fourth", "fifth", "sixth", "seven
 export function requestedResult(question: string): number | ResultRank | {name: string} | undefined {
   const destination = /^(?:please )?(?:take me to|open|go to|bring me to) (?:the )?(.+?)[.!?]*$/i.exec(question.trim())?.[1].toLowerCase();
   if (!destination) return;
-  if (destination === "winner" || destination === "winning county" || destination === "leading result") return "winner";
+  if (/^(?:winner|winning (?:state|county)|leading result)$/.test(destination)) return "winner";
   if (/^(?:(?:one|county|place) that grew (?:the )?fastest|fastest[- ]growing (?:one|county|place))$/.test(destination)) return "fastest";
-  const part = /^(?:result (?:number )?)?([a-z]+|most expensive|\d+(?:st|nd|rd|th)?)(?: one| result| county| place)?$/.exec(destination)?.[1];
+  const extreme = /^(?:state|county|one|place) with the (highest|lowest)(?: (?:figure|value|result))?$/.exec(destination);
+  if (extreme) return extreme[1] === "highest" ? "high" : "low";
+  const part = /^(?:(?:state|result) (?:number )?)?([a-z]+|most expensive|\d+(?:st|nd|rd|th)?)(?: one| result| state| county| place)?$/.exec(destination)?.[1];
   if (!part) return {name: destination};
   if (part === "last") return -1;
   if (["cheapest", "lowest", "smallest"].includes(part)) return "low";

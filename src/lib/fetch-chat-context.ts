@@ -184,6 +184,7 @@ function viewFrom(v: unknown): FetchView {
     case "compare":
       return {
         mode: r.mode,
+        openChoices: optional(list(state))(r.openChoices),
         topic: optional(oneOf(figureTopics))(r.topic),
         query: fields({
           places: list(state),
@@ -192,6 +193,7 @@ function viewFrom(v: unknown): FetchView {
           guidance: optional(string),
           surveyPeriod: optional(bool),
           editingStates: optional(bool),
+          sort: rank,
           rank,
         })(r.query),
       };
