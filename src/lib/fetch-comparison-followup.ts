@@ -117,7 +117,7 @@ export function requestedResult(question: string): number | ResultRank | {name: 
   const destination = /^(?:please )?(?:take me to|open|go to|bring me to) (?:the )?(.+?)[.!?]*$/i.exec(question.trim())?.[1].toLowerCase();
   if (!destination) return;
   if (/^(?:winner|winning (?:state|county)|leading result)$/.test(destination)) return "winner";
-  if (/^(?:(?:one|county|place) that grew (?:the )?fastest|fastest[- ]growing (?:one|county|place))$/.test(destination)) return "fastest";
+  if (/^(?:(?:one|state|county|place) that grew (?:the )?fastest|fastest[- ]growing (?:one|state|county|place))$/.test(destination)) return "fastest";
   const extreme = /^(?:state|county|one|place) with the (highest|lowest)(?: (?:figure|value|result))?$/.exec(destination);
   if (extreme) return extreme[1] === "highest" ? "high" : "low";
   const part = /^(?:(?:state|result) (?:number )?)?([a-z]+|most expensive|\d+(?:st|nd|rd|th)?)(?: one| result| state| county| place)?$/.exec(destination)?.[1];

@@ -373,3 +373,86 @@ test("a five-year estimate explains its period and a new standalone question use
   await ask("The year before");
   await expect(dialog.getByText("GDP, 2024", {exact:true})).toBeVisible();
 });
+
+test("nationwide growth ranks every state by net residents or percent using the July endpoints", async ({page}) => {
+  const {ask, dialog} = await chat(page, "/texas/potter");
+  await ask("Which state gained the most residents from 2020 to 2025?");
+  const answer = dialog.getByRole("region", {name: "Population change ranking"});
+  await expect(answer).toContainText("Texas had the largest increase (2,471,926 residents)");
+  const ranked = states.filter(s => s.abbr !== "DC").map(s => {
+    const pop = stateData[s.name].population;
+    return {name: s.name, start: pop[2020], end: pop[2025], delta: pop[2025] - pop[2020], percent: 100 * (pop[2025] - pop[2020]) / pop[2020]};
+  });
+  await answer.getByText("Changes for all 50 states").click();
+  ranked.sort((a,b) => b.delta - a.delta);
+  await expect(answer.locator("dt:visible")).toHaveText(ranked.map(r => r.name));
+  await expect(answer.locator("dd small")).toHaveText(ranked.map(r => "2020 · " + r.start.toLocaleString("en-US") + " → 2025 · " + r.end.toLocaleString("en-US")));
+  await ask("By percentage instead");
+  await expect(answer).toContainText("Idaho had the largest percentage increase (9.76%)");
+  ranked.sort((a,b) => b.percent - a.percent);
+  await expect(answer.locator("dt")).toHaveText(ranked.map(r => r.name));
+  await ask("Just Idaho, Texas and California");
+  await expect(answer.locator("dt")).toHaveText(["Idaho","Texas","California"]);
+  await ask("Which added the most residents?");
+  await expect(answer.locator("dt")).toHaveText(["Texas","Idaho","California"]);
+  await ask("Open the fastest-growing state");
+  await expect(page).toHaveURL("/idaho");
+});
+
+test("a decline keeps its two years and a state with no loss never wins", async ({page}) => {
+  const {ask, dialog} = await chat(page, "/ohio");
+  await ask("Which lost the most residents, California or New York, from 2020 to 2023?");
+  const answer = dialog.getByRole("region", {name: "Population change ranking"});
+  await expect(answer).toContainText("California had the largest decrease (346,141 residents)");
+  await ask("What about 2021 to 2022?");
+  await expect(answer.getByRole("heading")).toHaveText("Population change, 2021–2022");
+  await expect(answer.locator("dt")).toHaveText(["New York","California"]);
+  await ask("What about in 2023 instead?");
+  await expect(answer.getByRole("heading")).toHaveText("Population change, 2022–2023");
+  await ask("Just Texas and Idaho");
+  await expect(answer).toContainText("None of the selected states lost residents");
+  await ask("Open the winner");
+  await expect(dialog.getByText(/No selected state recorded that kind/)).toBeVisible();
+  await expect(page).toHaveURL("/ohio");
+  await ask("Which grew fastest from 2018 to 2022?");
+  await expect(answer).toContainText(/needs population figures for every selected state/);
+  await ask("Open the fastest-growing state");
+  await expect(page).toHaveURL("/ohio");
+  await ask("Which grew fastest from 2020 to 2022?");
+  await ask("Open the fastest-growing state");
+  await expect(page).toHaveURL("/idaho");
+});
+
+test("a saved growth ranking retains its unit, year and displayed order after sorting", async ({page,context}) => {
+  const {ask, dialog} = await chat(page, "/");
+  const question = "Compare population in Texas, California and Idaho in 2023";
+  await ask(question);
+  await ask("Which grew fastest that year?");
+  const answer = dialog.getByRole("region", {name: "Population change ranking"});
+  await expect(answer.getByRole("heading")).toHaveText("Population change, 2022–2023");
+  await ask("Sort from lowest to highest");
+  await expect(answer.locator("dt")).toHaveText(["California","Idaho","Texas"]);
+  await dialog.getByRole("button", {name:"Past chats"}).click();
+  await expect(dialog.getByRole("button",{name:question,exact:true})).toBeVisible();
+  await page.close();
+  const next = await context.newPage();
+  const restored = await chat(next, "/maine");
+  await restored.dialog.getByRole("button", {name:"Continue last chat"}).click();
+  await restored.ask("Open the second state");
+  await expect(next).toHaveURL("/idaho");
+});
+
+test("a national growth question includes DC on request and local statistics keep their geography", async ({page}) => {
+  const {ask, dialog} = await chat(page, "/maine");
+  await ask("Which state lost the most residents by percentage across all states and DC from 2020 to 2025?");
+  const answer = dialog.getByRole("region", {name:"Population change ranking"});
+  await expect(answer).toContainText("West Virginia had the largest percentage decrease (1.42%)");
+  await answer.getByText("Changes for all 51 editions").click();
+  await expect(answer.locator("dt")).toHaveCount(51);
+  await expect(answer.getByRole("link", {name:"District of Columbia"})).toBeVisible();
+  await ask("Tell me stats about the Texas Panhandle in 2023");
+  await expect(dialog.getByRole("region", {name:"Regional statistics"})).toContainText("435,569 residents");
+  await ask("Compare GDP per capita in Texas and New York in 2023");
+  await expect(dialog.getByRole("heading", {name:"GDP per capita"})).toBeVisible();
+  await expect(answer).toHaveCount(0);
+});

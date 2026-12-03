@@ -1,3 +1,4 @@
+import { FetchStatePopulationChange } from "./FetchStatePopulationChange";
 import { percentGapAnswer } from "../lib/fetch-comparison-followup";
 import { FetchComparisonOverview } from "./FetchRegionStatistics";
 import type { FigureTopic } from "../lib/fetch-figure-help";
@@ -44,7 +45,8 @@ export function FetchStateComparison({
       {query.guidance && <p>{query.guidance}</p>}
       {!metrics.length && places.length > 0 && !query.guidance && <FetchComparisonOverview places={places} year={years[0]?.toString()} />}
       {(!places.length) && <p>Type the states and what you want to compare, for example “Compare rent in Texas and Oklahoma.”</p>}
-      {places.length > 0 &&
+      {places.length > 0 && query.populationChange && !showSources && <FetchStatePopulationChange query={query} onNavigate={onNavigate} />}
+      {places.length > 0 && (!query.populationChange || showSources) &&
         stateMeasures
           .filter((m) => metrics.includes(m.key))
           .map((m) => {
@@ -194,7 +196,7 @@ export function FetchStateComparison({
               );
             });
           })}
-      {!showSources && metrics.includes("population") &&
+      {!query.populationChange && !showSources && metrics.includes("population") &&
         years.length >= 2 &&
         places.length > 0 &&
         years.every((y) => y >= 2020 && y <= 2025) && (
@@ -269,6 +271,7 @@ export function FetchStateComparison({
             update({
               ...query,
               metrics: [event.target.value as StateMeasure],
+              populationChange: undefined,
               years: [],
               guidance: undefined,
             })
@@ -289,7 +292,7 @@ export function FetchStateComparison({
           Population year
           <select
             value={years.length === 1 ? years[0] : years.length ? "" : 2025}
-            onChange={(event) => update({ ...query, years: [Number(event.target.value)] })}
+            onChange={(event) => update({ ...query, populationChange: undefined, years: [Number(event.target.value)] })}
           >
             {(years.length > 1 || years.some((y) => y < 2020 || y > 2025)) && (
               <option value={years.length === 1 ? years[0] : ""}>{years.join(", ")}</option>
@@ -302,7 +305,7 @@ export function FetchStateComparison({
       )}
       </>}
       </details>}
-      {!large && (!comparable || showSources) && places.map((s) => (
+      {!large && ((!comparable && !query.populationChange) || showSources) && places.map((s) => (
         <Link key={s.slug} to={"/" + s.slug} onClick={onNavigate}>
           Open the {s.name} edition
         </Link>
