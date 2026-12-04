@@ -59,7 +59,7 @@ export type Comparison = {
   guidance?: string;
   surveyPeriod?: boolean;
   changeUnit?: "amount" | "percent";
-  changeBasis?: "annual" | "yearly" | "peak";
+  changeBasis?: "annual" | "yearly" | "peak" | "everyYear" | "anyYear";
   editingStates?: boolean;
   rank?: "low" | "high";
   sort?: "low" | "high";
@@ -218,7 +218,27 @@ function changeTiming(text: string) {
   }
 }
 
+const everyYear = /\b(?:every (?:single )?year|each year)\b/i;
+const anyYear = /\b(?:ever|in any (?:single )?year|in any of (?:those|the) years|were there any years(?: (?:when|where|that|in which))?)\b/i;
+
+function yearlyDirection(subject: string) {
+  const basis = everyYear.test(subject) ? "everyYear" : anyYear.test(subject) ? "anyYear" : undefined;
+  if (!basis) return;
+  const predicate = subject.replace(basis === "everyYear" ? everyYear : anyYear, " ")
+    .replace(/['’]s\s+(?=population|gdp)/g, "").replace(/\s+/g, " ").trim()
+    .replace(/^(?:did|has|have|which states?|which of (?:those|these) states)\b\s*/, "")
+    .replace(/^(?:the |its |their )?(?:gdp|population|it|they)\b\s*/, "");
+  if (/^(?:grow|grew|grown|rise|rose|risen|go up|went up|gone up|increase[ds]?|gain(?:ed)? (?:residents|people))$/.test(predicate))
+    return {basis, rank:"high"} as const;
+  if (/^(?:fall|fell|fallen|go down|went down|gone down|shrink|shrank|shrunk|decline[ds]?|decrease[ds]?|drop(?:ped)?|lose (?:residents|people)|lost (?:residents|people))$/.test(predicate))
+    return {basis, rank:"low"} as const;
+}
+
 export function stateChangeQuestion(text: string, prior?: Comparison, edition?: StateSite): (Comparison & {realGDP?: boolean}) | undefined {
+  if (everyYear.test(text)) {
+    const direction = stateChangeIntent(text, prior, edition);
+    if (direction?.changeBasis === "everyYear") return direction;
+  }
   const timing = changeTiming(text);
   if (!timing) return stateChangeIntent(text, prior, edition);
   const reply = timing.text.trim().replace(/[?.!,]+$/, "").trim();
@@ -255,7 +275,7 @@ function stateChangeIntent(text: string, prior?: Comparison, edition?: StateSite
   const adjusted = /\b(?:real|inflation[- ]adjusted|adjusted for inflation|after inflation|constant[- ]dollars?|chained(?:[- ]dollars?)?)\b/i;
   if (prior?.changeUnit && gdpContext && /^(?:(?:what|how) about |(?:can you )?adjust (?:it |that )?for )?(?:real gdp|inflation|after inflation|adjusted for inflation|inflation[- ]adjusted)(?: instead)?[?.!]*$/i.test(text))
     return {...prior, realGDP: true};
-  if (!/\b(?:grew|growth|grow(?:ing)?|shrank|shrink|fell|fall|declined|gained|gain|add(?:ed)?|lose|lost|loss|jump|increase(?:d)?|decrease(?:d)?|decline|drop(?:ped)?|change(?:d)?)\b/i.test(text)) return;
+  if (!everyYear.test(text) && !anyYear.test(text) && !/\b(?:grew|growth|grow(?:ing)?|shrank|shrink|fell|fall|declined|gained|gain|add(?:ed)?|lose|lost|loss|jump|increase(?:d)?|decrease(?:d)?|decline|drop(?:ped)?|change(?:d)?)\b/i.test(text)) return;
   if (edition) text = text.replace(/\b(?:my|our|this) state\b/gi, edition.name)
     .replace(/\bhere\s+(?=in )/gi, "").replace(/\bhere\b/gi, "in " + edition.name);
   const explicitGDP = /\b(?:gdp|gross domestic product|economy|economies|economic growth)\b/i.test(text);
@@ -295,17 +315,24 @@ function stateChangeIntent(text: string, prior?: Comparison, edition?: StateSite
   // subject after place and period removal so county or article requests keep their scope.
   const yearSubject = (economic ? economicAction : action).replace(/^(?:in )?(?:what|which) year\b|^when\b/, "year")
     .replace(/['’]s population/g, "population").replace(/ (?:in dollars|by percentage|as a percentage)$/, "");
+  const directionSubject = economic ? wording.replace(adjusted, "").replace(/\b(?:gdp|gross domestic product|economy)(?: per (?:capita|person|resident))?\b/g, "gdp") : wording;
+  const direction = yearlyDirection(directionSubject);
   const peakVerb = /^year (?:did )?(?:(?:the )?(?:gdp|population|it) )?(?:grow|grew|increase[ds]?|shrank|shrink|fall|fell|decline[ds]?|drop(?:ped)?) (?:the )?(?:most|fastest)$/.test(yearSubject);
   const peakCount = /^year (?:did )?(?:it )?(?:lose|lost|gain|gained|add|added) (?:the )?most (?:people|residents)$/.test(yearSubject);
   const peakNoun = /^year (?:had|saw|recorded) (?:the )?(?:biggest|largest|greatest|fastest) (?:percentage |dollar )?(?:(?:gdp|population) )?(?:increase|gain|jump|growth|growth rate|drop|decline|loss)(?: in (?:gdp|population))?$/.test(yearSubject);
   const peak = (peakVerb || peakNoun || peakCount) && (economic || !inDollars);
-  if (!peak && (economic ? !economicChange : !count && !rate && !gainOrLoss && !populationChange)) return;
+  if (!direction && !peak && (economic ? !economicChange : !count && !rate && !gainOrLoss && !populationChange)) return;
   const named = [...new Set(mentions.map(m => m.state))];
-  const nationwide = explicitNational || (!named.length && /\bstates?\b/i.test(subject) && (!prior || prior.places.length < 2));
-  const places = nationwide ? states.filter(s => s.abbr !== "DC" || named.includes(s)) : named.length ? named : prior?.places ?? (peak && edition ? [edition] : undefined);
+  // A national aggregate is a different series from 50 separate state answers.
+  if (direction && explicitNational && !/\b(?:all (?:the |50 )?states|which states)\b/i.test(subject)) return;
+  const asksForStates = direction ? /\bwhich states?\b/i.test(subject) : /\bstates?\b/i.test(subject);
+  const nationwide = explicitNational || (!named.length && asksForStates && (!prior || prior.places.length < 2));
+  const places = nationwide ? states.filter(s => s.abbr !== "DC" || named.includes(s)) : named.length ? named : prior?.places ?? ((peak || direction) && edition ? [edition] : undefined);
   if (!places?.length) return;
   const retainPeriod = prior && (metric === previous || prior.changeUnit) && !explicitNational && (!named.length || prior.changeUnit);
   const period = changePeriod(text, retainPeriod ? prior.years : []);
+  if (direction) return {places, metrics:[metric], years:period, rank:direction.rank, changeBasis:direction.basis,
+    changeUnit:previous === metric ? prior?.changeUnit ?? "amount" : "amount", realGDP:economic && adjusted.test(text)};
   const rank = /\b(?:lose|lost|loss|shrank|shrink|fell|fall|decline[ds]?|drop(?:ped)?|decrease[ds]?)\b/.test(action) ? "low" : "high";
   if (peak) {
     const explicitRate = /\b(?:fastest|percentage|growth rate)\b/.test(action);
@@ -315,7 +342,7 @@ function stateChangeIntent(text: string, prior?: Comparison, edition?: StateSite
   }
   const percentage = economic ? !inDollars && /\b(?:growth|fastest|faster|percentage)\b/.test(economicAction)
     : rate || /\b(?:percentage|growth rate)\b/.test(action);
-  return {places, years: period, metrics: [metric], rank, changeBasis: retainPeriod && prior.changeBasis !== "peak" && (!named.length || !explicitGDP && !explicitPopulation) ? prior.changeBasis : undefined, realGDP: economic && adjusted.test(text), changeUnit: percentage ? "percent" : "amount"};
+  return {places, years: period, metrics: [metric], rank, changeBasis: retainPeriod && (prior.changeBasis === "annual" || prior.changeBasis === "yearly") && (!named.length || !explicitGDP && !explicitPopulation) ? prior.changeBasis : undefined, realGDP: economic && adjusted.test(text), changeUnit: percentage ? "percent" : "amount"};
 }
 
 // Use the destinations and rank flags captured with the answer the reader saw.
@@ -335,6 +362,8 @@ export function stateResultDestination(query: Comparison, target: ResultRank | n
     if (!row) return "That position is outside the list of states in this answer.";
     return row.flags.includes("available") ? row.state : "That state has no figure for the requested period.";
   }
+  if (query.changeBasis === "everyYear" || query.changeBasis === "anyYear")
+    return "These answers check the direction of change in each state. Name a state to open its edition, or ask which state grew fastest.";
   const matches = rows.filter(row => row.flags.includes(target) && row.flags.includes("available"));
   if (matches.length === 1 && rows.every(row => row.flags.includes("available"))) return matches[0].state;
   if (matches.length > 1 && rows.every(row => row.flags.includes("available"))) return matches.map(row => row.state);

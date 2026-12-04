@@ -166,7 +166,7 @@ function stateQuery(value: unknown) {
     years: list(integer),
     guidance: optional(string),
     changeUnit: optional(oneOf(["amount", "percent"] as const)),
-    changeBasis: optional(oneOf(["annual", "yearly", "peak"] as const)),
+    changeBasis: optional(oneOf(["annual", "yearly", "peak", "everyYear", "anyYear"] as const)),
     surveyPeriod: optional(bool),
     editingStates: optional(bool),
     sort: rank,
