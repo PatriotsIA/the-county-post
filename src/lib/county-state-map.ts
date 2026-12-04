@@ -46,6 +46,7 @@ function loadAtlas(url = atlasUrl): Promise<Topology> {
     if (!atlas.transform || !Array.isArray(atlas.arcs) || !atlas.objects?.counties?.geometries || !atlas.objects?.states?.geometries) {
       throw new Error("Invalid county map atlas.");
     }
+    if (url === stateUrls.national && !atlas.objects.nation?.geometries.length) throw new Error("Missing national outline.");
     return atlas;
   }).catch(error => {
     atlases.delete(url);
@@ -55,12 +56,15 @@ function loadAtlas(url = atlasUrl): Promise<Topology> {
   return pending;
 }
 
+function loadMapSlice(key: string) {
+  const url = stateUrls[key];
+  if (!url || atlases.has(atlasUrl)) return loadAtlas();
+  return loadAtlas(url).catch(() => loadAtlas());
+}
+
 export async function loadCountyStateMap(countyFips: string) {
   const stateFips = countyFips.slice(0, 2).padStart(2, "0");
-  const stateUrl = stateUrls[stateFips];
-  const atlas = stateUrl && !atlases.has(atlasUrl)
-    ? await loadAtlas(stateUrl).catch(() => loadAtlas())
-    : await loadAtlas();
+  const atlas = await loadMapSlice(stateFips);
   const selectedFips = countyFips.padStart(5, "0");
   const counties = atlas.objects.counties.geometries.filter((geometry) =>
     String(geometry.id || "").padStart(5, "0").startsWith(stateFips),
@@ -85,7 +89,7 @@ export async function loadCountyStateMap(countyFips: string) {
 }
 
 export async function loadUnitedStatesMap(selectedStateName?: string) {
-  const atlas = await loadAtlas();
+  const atlas = await loadMapSlice("national");
   const states = atlas.objects.states.geometries.map((geometry) => ({
     id: String(geometry.id || "").padStart(2, "0"),
     name: geometry.properties?.name || String(geometry.id || ""),
