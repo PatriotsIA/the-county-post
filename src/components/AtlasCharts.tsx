@@ -37,6 +37,26 @@ export function AtlasMetricChart({ metric }: { metric: CountyAtlasMetric }) {
   return null;
 }
 
+export function CountyPopulationChart({row, start, first, last}: {row: readonly (number | null)[]; start: number; first: number; last: number}) {
+  const series = row.slice(first - start, last - start + 1).map((value, i) => ({year: first + i, value}));
+  if (series.length < 2) return null;
+  const summary = `July population estimates from ${series[0].value!.toLocaleString("en-US")} in ${first} to ${series.at(-1)!.value!.toLocaleString("en-US")} in ${last}.`;
+  return <figure className="atlas-chart">
+    <div className="atlas-chart-visual" role="img" aria-label={summary}>
+      <ResponsiveContainer width="100%" height={220}>
+        <LineChart data={series} margin={{top: 8, right: 16, bottom: 4, left: 0}}>
+          <CartesianGrid strokeDasharray="3 3" />
+          <XAxis dataKey="year" minTickGap={24} />
+          <YAxis width={60} tickFormatter={value => new Intl.NumberFormat("en-US", {notation:"compact"}).format(value)} />
+          <Tooltip formatter={value => Number(value).toLocaleString("en-US")} />
+          <Line dataKey="value" type="linear" name="Residents" stroke="#123c73" strokeWidth={3} dot={false} isAnimationActive={false} />
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+    <figcaption>{summary}</figcaption>
+  </figure>;
+}
+
 function TrendChart({ metric }: { metric: CountyAtlasMetric }) {
   const observations = metric.observations || [];
   const first = observations[0];

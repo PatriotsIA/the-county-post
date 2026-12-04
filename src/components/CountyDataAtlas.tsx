@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { CountySite } from "../data/counties";
 import { atlasDomainLabels } from "../lib/atlas-domain-labels";
+import { CountyPopulationHistory } from "./CountyPopulationHistory";
+import { countyPopulationPath } from "../lib/county-population-history";
 import { CountyShowUpMeter } from "./CountyShowUpMeter";
 import {
   type CountyAtlasDomain,
@@ -102,6 +104,7 @@ export function CountyDataAtlasHub({ county }: { county: CountySite }) {
         </>
       ) : null}
       {state.status === "error" && <Link className="button-link" to={`/${county.state.slug}/${county.slug}/data/public-safety`}>Open saved county crime data</Link>}
+      <Link className="section-action" to={countyPopulationPath(county)}>Explore {county.displayName} population history</Link>
       <CountyShowUpMeter county={county} />
     </div>
   );
@@ -164,6 +167,7 @@ export function CountyAtlasDomainPage({
           <AtlasSourceCatalog sources={mergeSources(data.meta.sources, data.metrics.map((metric) => metric.source))} />
         </>
       ) : null}
+      {domain === "demographics" && <CountyPopulationHistory county={county} />}
       {domain === "civic-elections" ? <CountyShowUpMeter county={county} /> : null}
     </div>
   );

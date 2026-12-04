@@ -6,7 +6,7 @@ import { countyAtlasDomains, type CountyAtlasDomain } from "./county-atlas-api";
 // Reader wording points to a published measure or to a desk when coverage varies.
 const topics: [RegExp, CountyAtlasDomain, string?][] = [
   [
-    /how many (?:people|folks|residents) (?:live|are there)|number of residents|population size/i,
+    /how many (?:people|folks|residents) (?:lived?|(?:were|are) (?:there|in))|number of residents|population size/i,
     "demographics",
     "population",
   ],
@@ -39,6 +39,8 @@ export function atlasTopic(question: string) {
   for (const [pattern, domain, metric] of topics) {
     if (pattern.test(question)) return { domain, metric };
   }
+  if (/\bpopulation\b/i.test(question) && !/\b(?:rate|per|density|share|ages?|aged|voting|children|adults?|veterans?|rural|urban|homeless|poverty|race|male|female|uninsured|percent of)\b/i.test(question))
+    return {domain: "demographics" as const, metric: "population"};
   const lower = question.toLowerCase();
   for (const domain of countyAtlasDomains) {
     if (

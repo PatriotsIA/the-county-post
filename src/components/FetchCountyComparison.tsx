@@ -1,3 +1,4 @@
+import { countyBoundaryNote, countyPopulationPath, populationHistoryId } from "../lib/county-population-history";
 import { FetchComparisonOverview } from "./FetchRegionStatistics";
 import type { FigureTopic } from "../lib/fetch-figure-help";
 import { countyTrend, matchingYears } from "../lib/fetch-county-trend";
@@ -250,6 +251,7 @@ function CountyFigures({
       {trend && ready && (
         <>
           <p>{trend.from && trend.to && trend.from !== trend.to && trend.from + " to " + trend.to + " · "}{trend.summary}</p>
+          {measure.key === "population" && <p>{countyBoundaryNote}</p>}
           {trend.hasMargin && <p>These changes use survey estimates and carry sampling uncertainty.</p>}
           {trend.start.some(row => row?.kind === "currency") && <button onClick={() => setTrendAmount(!query.trend?.amount)}>
             {query.trend?.amount ? "Compare percentage changes" : "Compare dollar changes"}
@@ -291,7 +293,8 @@ function CountyFigures({
       {displayed.map(({place: c, row, line, value, hasFigure, loading}) => {
         const atExtreme = (limit?: number) => canOrder && value !== undefined && limit !== undefined &&
           (trend ? Math.abs(value - limit) < 1e-8 : value === limit);
-        const path = comparisonPath(c, measure);
+        const countyHistory = measure.key === "population" && "fips" in c;
+        const path = countyHistory ? countyPopulationPath(c, Number(periods.at(-1))) : comparisonPath(c, measure);
         const history = "fips" in c && "series" in measure && periods.length
           ? new URLSearchParams({ series: measure.series, years: periods.join(",") }).toString() : "";
         return (
@@ -333,7 +336,7 @@ function CountyFigures({
               data-fetch-loading={loading || undefined}
               data-fetch-target={
                 hasFigure && "fips" in c
-                  ? "domain" in measure
+                  ? countyHistory ? populationHistoryId : "domain" in measure
                     ? "atlas-" + measure.key
                     : "econ-" + measure.series + (history ? "-years" : "")
                   : undefined

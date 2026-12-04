@@ -597,7 +597,7 @@ test("state selections work without typing and distinguish overlapping names and
   await expect(dialog.getByText(/state measures available/)).toBeVisible();
   await expect(dialog.getByRole("heading", { name: "Median monthly gross rent" })).toHaveCount(0);
   await ask(page, "What about population in 1990?");
-  await expect(dialog.getByText(/No figure for the requested year/)).toBeVisible();
+  await expect(dialog.locator("dd")).toHaveText(["1,792,548", "6,216,884"]);
   await ask(page, "Compare the population in TX and OK");
   await expect(dialog.locator("dt")).toHaveText(["Texas", "Oklahoma"]);
 });
@@ -1311,7 +1311,7 @@ test("historic Connecticut county population cites the decennial count and respe
     /county_2020_tab20_ct\.html$/,
   );
   await ask(page, "And in 2024?");
-  await expect(d.locator(".fetch-answer")).toContainText("No observation published for 2024");
+  await expect(d.locator(".fetch-answer")).toContainText("No July population estimate for 2024");
   await expect(d.locator(".fetch-answer")).not.toContainText("899,498");
   await page.route("**/v1/counties/connecticut/hartford/atlas/housing", (r) =>
     r.fulfill({

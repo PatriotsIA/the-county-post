@@ -51,6 +51,7 @@ export function CountyDataSnapshot({ county }: { county: CountySite }) {
           {metrics.map((metric) => <SnapshotMetric key={`${metric.domain}-${metric.key}`} metric={metric} county={county} />)}
         </div>
       ) : null}
+      <Link to={atlasUrl + "/demographics#county-population-history"}>View county population history</Link>
       <CountyRainfallGlance county={county} />
       {state.status === "loaded" ? (
         <p className="atlas-snapshot-note">
