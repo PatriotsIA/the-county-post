@@ -433,6 +433,11 @@ export async function lookupContent(
   }
   const published = publishedMeasureQuestion(question);
   const explicit = request.atlasChoice || (published ? {domain:published.domain, metric:undefined} : atlasTopic(question));
+  if (!published && explicit?.metric === "population" &&
+      /\b(?:(?:1[789]|20)\d{2}|historical|history|over time|since)\b/i.test(question) &&
+      !/\b(?:decennial|april|census count|survey|ACS)\b/i.test(question)) {
+    return (await import("./fetch-county-population")).historicalCountyAnswer(county, question, signal);
+  }
   if (explicit?.domain === "public-safety" && explicit.metric?.includes("crime-")) {
     const release = (await import("./county-crime")).countyCrime(county);
     const metric = release.metrics.find(m => m.key === explicit.metric);

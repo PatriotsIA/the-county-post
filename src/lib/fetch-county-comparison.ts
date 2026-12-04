@@ -1,3 +1,4 @@
+import { availablePopulationYears, countyPopulation, countyPopulationSource, firstPopulationYear } from "./county-population-history";
 import { asksForGDPPerPerson, meanCommute, rentBurden, surveyMeasures, relatedSurveyMeasure, perPersonGDP, perPersonGDPMessage } from "./fetch-survey-measures";
 import { acceptsComparisonOffer, asksForLowerFigure, comparisonRank, trendReply, placeCorrection, removalName } from "./fetch-comparison-followup";
 import { stateData, populationSourceFor, populationPrecision } from "./fetch-state-data";
@@ -436,7 +437,7 @@ export function regionalCountyComparison(text: string, members: CountySite[]) {
   if (!measure && !asksComparison.test(question) && !choosingPlaces) return;
   // Separate the subject from a list so an unfamiliar first name still has a
   // correction slot. Keep the original question for its measure and year.
-  let names = question.replace(/\s+in (?:19|20)\d{2}\s*$/i, "").trim();
+  let names = question.replace(/\s+in (?:1[789]|20)\d{2}\s*$/i, "").trim();
   const prefix = /^(.*?\b(?:among|between|for|of)\s+|[^,]+,\s*)/i.exec(names);
   if (prefix && countyMeasures.some(m => m.pattern.test(prefix[1])) &&
       !countyJurisdictionWord.test(prefix[1].replace(/^(?:which|what) county\b/i, "")) &&
@@ -483,7 +484,7 @@ export function countyComparisonQuestion(
   }
   const totalGDP = asksForGDPTotal(text);
   const reply = text.trim().replace(/[.!?]+$/, "").replace(/^(?:and |please )/i, "");
-  const replyYear = / (?:in|for) ((?:19|20)\d{2})$/i.exec(reply);
+  const replyYear = / (?:in|for) ((?:1[789]|20)\d{2})$/i.exec(reply);
   const operation = replyYear ? reply.slice(0, replyYear.index) : reply;
   const totalReply = /^add (?:those|these|them|the figures)(?: all)? (?:together|up)$/i.test(operation) ||
     /^(?:(?:what(?:['’]s| is| was)|show(?: me)?) )?(?:their |the )?(?:combined (?:real )?gdp|total(?: (?:real )?gdp)?)(?: (?:of|for) (?:them|those counties|these counties))?$/i.test(operation);
@@ -573,7 +574,7 @@ export function countyComparisonQuestion(
   const alternative = asksForGDPPerPerson(subject)
     ? { key: realGDP ? "real-gdp" : "gdp", pattern: perPersonGDP, message: perPersonGDPMessage }
     : relatedSurveyMeasure(subject);
-  const than = text.match(/\bthan (.+?)(?=\s+(?:among|across|using|in (?:19|20)\d{2})\b|[?!]|$)/i);
+  const than = text.match(/\bthan (.+?)(?=\s+(?:among|across|using|in (?:1[789]|20)\d{2})\b|[?!]|$)/i);
   if (than && !alternative && requested.length > 1) {
     const baseline = listSlots(than[1], home, region);
     const clauses = text.slice(0, than.index).split(/\band\b/i);
@@ -593,15 +594,15 @@ export function countyComparisonQuestion(
         slots: uniqueSlots([...baseline, ...candidates]),
         measure: requested[0],
         criteria,
-        year: text.match(/\b(?:19|20)\d{2}\b/)?.[0] || prior?.year,
+        year: text.match(/\b(?:1[789]|20)\d{2}\b/)?.[0] || prior?.year,
       };
     }
   }
-  const periodYears = (question: string) => question.replace(/chained 2017 (?:U\.S\. )?dollars/gi, "").match(/\b(?:19|20)\d{2}\b/g);
+  const periodYears = (question: string) => question.replace(/chained 2017 (?:U\.S\. )?dollars/gi, "").match(/\b(?:1[789]|20)\d{2}\b/g);
   const questionYears = periodYears(text);
   const years = [...new Set(questionYears || periodYears(subject) || [])];
   const followTrend = !!prior?.measure && !prior.criteria && trendReply(text);
-  const trend = changeQuestion.test(subject) || followTrend || (!!carried && /\bsince (?:19|20)\d{2}\b/i.test(subject));
+  const trend = changeQuestion.test(subject) || followTrend || (!!carried && /\bsince (?:1[789]|20)\d{2}\b/i.test(subject));
   const add = prior && text.match(/^(?:please )?(?:add|include|also compare|and)\s+(.+?)[?!.]*$/i);
   let added: CountySlot[] | undefined;
   if (add) {
@@ -617,7 +618,7 @@ export function countyComparisonQuestion(
   const hasCounty = countyJurisdictionWord.test(text) || (text.match(cityJurisdictions)?.length || 0) >= 2;
   const shorthand = (!!alternative || requested.length > 0) && (asksRelative.test(text) || /\ball in\b/i.test(text));
   const totalPlaces = totalGDP && /\b(?:gdp|gross domestic product)\s+(?:of|for|in|across)\s+(.+)$/i.exec(text);
-  const listText = totalPlaces ? totalPlaces[1].replace(/\s+(?:in|for) (?:19|20)\d{2}[?!. ]*$/i, "") : text;
+  const listText = totalPlaces ? totalPlaces[1].replace(/\s+(?:in|for) (?:1[789]|20)\d{2}[?!. ]*$/i, "") : text;
   const potentialList =
     (hasCounty || totalGDP || asksComparison.test(text) || shorthand) &&
     (asksComparison.test(text) || requested.length || asksRelative.test(text))
@@ -689,7 +690,7 @@ export function countyComparisonQuestion(
     for (const measure of requested) remainder = remainder.replace(measure.pattern, " ");
     remainder = remainder.replace(/\b(?:mean|average|growth)\b/gi, " ");
     remainder = remainder
-      .replace(/\b(?:19|20)\d{2}\b/g, " ")
+      .replace(/\b(?:1[789]|20)\d{2}\b/g, " ")
       .replace(/\b(?:and|what|how|about|in|for|the|year|instead|latest|figure|please)\b|[?.!,]/gi, " ")
       .trim();
     if (remainder || (!alternative && !requested.length && !years.length && !/\blatest\b/i.test(text))) return;
@@ -798,7 +799,7 @@ const missing = (year?: string): CountyFigure => ({
   text: year ? `No published figure for ${year}.` : "No published figure.",
 });
 function availableYears(dates: (string | undefined)[]) {
-  return [...new Set(dates.flatMap((d) => d?.match(/^(?:19|20)\d{2}\b/)?.[0] || []))];
+  return [...new Set(dates.flatMap((d) => d?.match(/^(?:1[789]|20)\d{2}\b/)?.[0] || []))];
 }
 
 export async function countySeries(
@@ -806,6 +807,19 @@ export async function countySeries(
   measure: Measure,
   signal: AbortSignal,
 ): Promise<CountySeries> {
+  if (measure.key === "population") {
+    const row = await countyPopulation(county.fips);
+    signal.throwIfAborted();
+    const years = availablePopulationYears(row).map(String);
+    return {years, figure(year = years.at(-1)) {
+      const y = Number(year);
+      const value = row[y - firstPopulationYear];
+      if (value == null) return missing(year);
+      const source = countyPopulationSource(county.fips, y)!;
+      return {value, text: value.toLocaleString("en-US"), period: "July 1, " + year,
+        kind: "number", basis: "Census July resident estimate|" + year, source: source.name, url: source.url};
+    }};
+  }
   if ("series" in measure) {
     const data = await fetchCountyEconomicData(county.state.slug, county.slug, signal);
     if (data.county?.fips !== county.fips) throw new Error("County mismatch");
@@ -946,7 +960,7 @@ export function comparisonSeries(
           value,
           kind: "number",
           period: "July 1, " + year,
-          basis: source.name + "|" + year,
+          basis: "Census July resident estimate|" + year,
           note: Number(year) <= 1969 ? populationPrecision : undefined,
           source: source.name,
           url: source.url,

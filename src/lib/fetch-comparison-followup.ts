@@ -139,7 +139,7 @@ export function trendReply(text: string) {
   const subject = (period ? reply.slice(0, period.index) : reply).trim();
   if (period && /^(?:what about|how about|and|compare them|how did they compare)?$/.test(subject)) return true;
   if (/^(?:and )?(?:in dollars|as a percentage|by percentage)$/.test(subject)) return true;
-  const phrasing = subject.replace(/ (?:in dollars|by (?:dollar )?amount|as a percentage)$/, "");
+  const phrasing = subject.replace(/^which of (?:these|those|the selected) (?:counties|places)\b/, "which county").replace(/ (?:in dollars|by (?:dollar )?amount|as a percentage)$/, "");
   return /^(?:who|which(?: (?:one|county|place))?) (?:grew|gained|increased|rose|fell|dropped|declined) (?:the )?(?:more|most|less|least|faster|fastest)$/.test(phrasing)
     || /^which (?:one|place|county) had the (?:largest|biggest|greatest|smallest) (?:dollar |percentage )?(?:increase|decline|drop|growth)$/.test(phrasing)
     || /^(?:how (?:much )?did (?:they|each(?: county)?|those counties) change|(?:compare |show )?(?:the )?(?:change|growth))$/.test(phrasing);

@@ -5,6 +5,7 @@ import { states, type StateSite } from "../data/states";
 import type { FetchRegion } from "../lib/fetch-regions";
 import { statewideCrime } from "../lib/county-crime";
 import type { EditionStatistics } from "../lib/fetch-edition-statistics";
+import { FetchHistoricalPopulation } from "./FetchHistoricalPopulation";
 import { StatePopulationSources } from "./StatePopulationSources";
 import { stateData, populationCoverage, populationHistoryPath } from "../lib/fetch-state-data";
 import { historicalPopulation } from "../lib/fetch-atlas";
@@ -59,6 +60,11 @@ export function FetchRegionStatistics({ region, state, edition, year, detail, on
     <p>GDP for {selected} is unavailable in this edition.</p>
     <Link onClick={onNavigate} to={populationHistoryPath(statewide.slug, selected)}>Open {name} population history</Link>
   </section>;
+  if (!statewide && selected && selected < 2020 && name) {
+    const area = region?.wholeStates ? {name, states: [...new Set(members.map(c => c.state))]} : {name, counties: fips, edition: county};
+    return <FetchHistoricalPopulation areas={[area]} year={selected} label={region ? "Regional statistics" : "Edition statistics"}
+      regionalSource={region ? {name: region.source, url: region.url} : undefined} onNavigate={onNavigate} />;
+  }
   return <section data-fetch-year={index >= 0 ? selected : undefined} aria-label={region ? "Regional statistics" : "Edition statistics"}>
     <h3>{name}{scope ? " · " + scope.name : ""}</h3>
 
@@ -91,17 +97,9 @@ export function FetchRegionStatistics({ region, state, edition, year, detail, on
 export function FetchComparisonOverview({places, year}: {places: (CountySite | StateSite)[]; year?: string}) {
   const {data, failed, retry} = useStatistics();
   const [limit, setLimit] = useState(8);
-  if (year && Number(year) < 2020 && places.some(p => !("fips" in p))) {
-    const y = Number(year);
-    return <section data-fetch-year={y} aria-label={places.length === 1 ? "Place overview" : "Comparison overview"}>
-      <h4>Population · July 1, {y}</h4>
-      {places.slice(0, limit).map(p => {
-        const count = "fips" in p ? undefined : stateData[p.name].population[y];
-        return <p key={p.slug + ("fips" in p ? p.fips : "")}><strong>{"fips" in p ? p.displayName + ", " + p.state.abbr : p.name}</strong> · {count == null ? "Population unavailable" : number.format(count) + " residents"}</p>;
-      })}
-      {places.length > limit && <button onClick={() => setLimit(n => n + 20)}>Show more places ({places.length - limit} remaining)</button>}
-      <p>GDP for {y} is unavailable in this snapshot.</p><StatePopulationSources from={y} />
-    </section>;
+  if (year && Number(year) < 2020) {
+    const areas = places.map(p => "fips" in p ? {name: p.displayName + ", " + p.state.abbr, counties: [p.fips], edition: p} : {name: p.name, states: [p]});
+    return <FetchHistoricalPopulation areas={areas} year={Number(year)} label={places.length === 1 ? "Place overview" : "Comparison overview"} />;
   }
   if (failed) return <p>Fetch couldn’t load these figures. <button onClick={retry}>Try again</button></p>;
   if (!data) return <p>Loading statistics…</p>;

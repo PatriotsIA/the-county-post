@@ -232,8 +232,8 @@ test("regional statistics answer directly and keep the boundary for typed follow
   await expect(answer).toContainText("GDP, 2020");
   await expect(answer).not.toContainText("since July 2019");
   await ask("What about 2005?");
-  await expect(answer).toContainText("2020 through 2025");
-  await expect(answer).not.toContainText("residents");
+  await expect(answer).toContainText("410,669 residents");
+  await expect(answer).toContainText("GDP for 2005 is unavailable");
   await ask("Which counties are included?");
   await expect(dialog.getByRole("link", { name: "Potter County, TX" })).toBeVisible();
   await ask("Give me a regional overview of New England");
