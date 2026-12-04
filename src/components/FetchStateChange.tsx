@@ -1,3 +1,4 @@
+import { FetchStateYearlyDirection } from "./FetchStateYearlyDirection";
 import { Link } from "react-router-dom";
 import type { Comparison } from "../lib/fetch-state-comparison";
 import { stateGDP, type useStatistics } from "../lib/fetch-statistics-snapshot";
@@ -44,11 +45,12 @@ export function FetchStateChange({query, snapshot, onNavigate}: {query: Comparis
   const average = query.changeBasis === "annual";
   const peak = query.changeBasis === "peak";
   const yearly = query.changeBasis === "yearly";
+  const directionCheck = query.changeBasis === "everyYear" || query.changeBasis === "anyYear";
   const span = to - from;
   const available = economic ? data!.years : [2020, 2025];
   const firstStep = Math.max(from + 1, available[0]);
   const lastStep = Math.min(to, available.at(-1)!);
-  const steps = yearly || peak ? Array.from({length: Math.max(0, lastStep - firstStep + 1)}, (_, i) => firstStep + i) : [];
+  const steps = yearly || peak || directionCheck ? Array.from({length: Math.max(0, lastStep - firstStep + 1)}, (_, i) => firstStep + i) : [];
   const rows = query.places.map(state => {
     const population = stateData[state.name]?.population;
     const value = (year: number) => economic ? stateGDP(data!, state, year, perCapita) : population?.[year];
@@ -57,7 +59,7 @@ export function FetchStateChange({query, snapshot, onNavigate}: {query: Comparis
     const annualFigures = steps.map(year => {
       const level = value(year);
       const delta = difference(value(year - 1), level, 1);
-      return {year, level, percent: delta.percent, change: byPercent ? delta.percent : delta.amount};
+      return {year, level, amount: delta.amount, percent: delta.percent, change: byPercent ? delta.percent : delta.amount};
     });
     const change = peak ? largestChange(annualFigures.map(entry => entry.change), span, decline) : byPercent ? percent : amount;
     const peakPeriods = peak && change ? annualFigures.filter(entry => entry.change === change)
@@ -65,6 +67,17 @@ export function FetchStateChange({query, snapshot, onNavigate}: {query: Comparis
     return {state, start, end, percent: peak ? largestChange(annualFigures.map(entry => entry.percent), span, false) : percent,
       value: change, annualFigures, periods: list.format(peakPeriods)};
   });
+  const sources = <>
+    {economic && <a href={data!.bea} target="_blank" rel="noreferrer">BEA GDP · {data!.beaRelease}</a>}
+    {economic && perCapita && " · "}
+    {(!economic || perCapita) && <a href={perCapita ? data!.census : populationSource} target="_blank" rel="noreferrer">Census population estimates · Vintage 2025</a>}
+  </>;
+  if (directionCheck) return <section className="fetch-measure" aria-label={label + " yearly direction"}>
+    <FetchStateYearlyDirection rows={rows} from={from} to={to} label={economic ? label : "population"} decline={decline}
+      every={query.changeBasis === "everyYear"} sort={query.sort} onNavigate={onNavigate} />
+    <p>{economic ? (perCapita ? "GDP per capita uses current-dollar GDP and each year’s July population estimate." : "GDP is measured in current dollars.") : "Population figures are July 1 estimates."}</p>
+    {sources}
+  </section>;
   const values = rows.flatMap(row => row.value ?? []);
   const complete = rows.length > 0 && values.length === rows.length;
   const high = Math.max(...values), low = Math.min(...values);
@@ -123,8 +136,6 @@ export function FetchStateChange({query, snapshot, onNavigate}: {query: Comparis
     {yearly && <p>Each year shows the published figure and its change from the preceding year. The summary covers the full period. Ask “Which year grew the most?” for the largest one-year increase.</p>}
     {rows.length > 8 ? <details open={yearly || query.sort ? true : undefined}><summary>Changes for all {rows.length} {rows.some(row => row.state.abbr === "DC") ? "editions" : "states"}</summary>{table}</details> : table}
     {economic && byPercent && !average && !peak && <p>{yearly ? "The summary percentage" : "Percentage change"} covers the full period and uses {label} in {from} as the baseline.</p>}
-    {economic && <a href={data!.bea} target="_blank" rel="noreferrer">BEA GDP · {data!.beaRelease}</a>}
-    {economic && perCapita && " · "}
-    {(!economic || perCapita) && <a href={perCapita ? data!.census : populationSource} target="_blank" rel="noreferrer">Census population estimates · Vintage 2025</a>}
+    {sources}
   </section>;
 }

@@ -686,10 +686,78 @@ test("year questions with a county, region, news topic or different statistic ke
   const previous: Comparison = {places:[states.find(s => s.abbr === "TX")!], metrics:["gdp"],
     years:[2020,2025], changeUnit:"amount", changeBasis:"yearly"};
   for (const question of [
+    "Did GDP in the United States rise every year from 2020 to 2025?",
+    "Did GDP ever fall in Potter County, Texas?",
+    "Did the population of the Texas Panhandle go up every year?",
+    "Did the number of news articles in Texas grow every year?",
     "Which year had the biggest increase in GDP in Potter County, Texas?",
     "Which year had the biggest drop in GDP in the Texas Panhandle?",
     "Which year saw the biggest jump in news articles in Texas?",
     "When did the unemployment rate in Texas grow the most?",
     "Which year had the biggest increase in population in dollars in Ohio?",
   ]) expect(stateChangeQuestion(question,previous), question).toBeUndefined();
+});
+
+test("annual direction answers distinguish every from ever and keep states and units on follow-up", async ({page}) => {
+  const {ask,dialog} = await chat(page,"/texas/potter");
+  await ask("Compare GDP growth in Texas and California from 2020 to 2025");
+  await expect(dialog.getByRole("region",{name:"GDP change ranking"})).toBeVisible();
+  await ask("Did it go up every year?");
+  const gdp = dialog.getByRole("region",{name:"GDP yearly direction"});
+  await expect(gdp.locator("dt")).toHaveText(["Texas","California"]);
+  await expect(gdp.locator("dd strong")).toHaveText(["Yes","Yes"]);
+  await ask("Did it ever go down?");
+  await expect(gdp.locator("dd strong")).toHaveText(["No","No"]);
+  await ask("Show me each year");
+  await expect(dialog.getByRole("list",{name:"Texas yearly changes"}).getByRole("listitem").first()).toContainText("%");
+  await ask("Did the population in California grow every year from 2020 to 2025?");
+  const population = dialog.getByRole("region",{name:"Population yearly direction"});
+  await expect(population.locator("dd strong")).toHaveText("No");
+  await expect(population).toContainText("Fell in 2021, 2022, and 2025.");
+  await ask("Were there any years when it went down?");
+  await expect(population.locator("dd strong")).toHaveText("Yes");
+  await expect(population).toContainText("Rose in 2023 and 2024.");
+  await expect(dialog.locator("select")).toHaveCount(0);
+});
+
+test("partial annual series can establish an exception while a missing interval can leave an answer unknown", async ({page}) => {
+  const areas = {...regional.areas,"48000":{...regional.areas["48000"],g:[0,10,null,20,20,30]}};
+  await page.route("**/*fetch-region-statistics*.json*",r => r.fulfill({json:{...regional,areas}}));
+  const {ask,dialog} = await chat(page,"/maine");
+  await ask("Did GDP in Texas rise every year from 2020 to 2025?");
+  const answer = dialog.getByRole("region",{name:"GDP yearly direction"});
+  await expect(answer.locator("dd strong")).toHaveText("No");
+  await expect(answer).toContainText("Rose in 2021 and 2025.");
+  await expect(answer).toContainText("Stayed the same in 2024.");
+  await expect(answer).toContainText("Comparable figures for 3 of 5 yearly changes.");
+  await ask("Did it ever fall?");
+  await expect(answer.locator("dd strong")).toHaveText("Unknown");
+  await ask("Did it ever rise?");
+  await expect(answer.locator("dd strong")).toHaveText("Yes");
+  await ask("Did it fall each year?");
+  await expect(answer.locator("dd strong")).toHaveText("No");
+  await ask("What about 2021 to 2023?");
+  await expect(answer.locator("dd strong")).toHaveText("Unknown");
+  await expect(answer).toContainText("Comparable figures for 0 of 2 yearly changes.");
+});
+
+test("a saved per-capita direction check keeps its period and admits a new geography", async ({page,context}) => {
+  const {ask,dialog} = await chat(page,"/alaska");
+  const question = "Did GDP per capita in Texas ever decline from 2020 to 2023?";
+  await ask(question);
+  const answer = dialog.getByRole("region",{name:"GDP per capita yearly direction"});
+  await expect(answer.locator("dd strong")).toHaveText("No");
+  await expect(answer.getByRole("link",{name:/Census population/})).toBeVisible();
+  await dialog.getByRole("button",{name:"Past chats"}).click();
+  await expect(dialog.getByRole("button",{name:question,exact:true})).toBeVisible();
+  await page.close();
+  const next = await context.newPage();
+  const saved = await chat(next,"/maine");
+  await saved.dialog.getByRole("button",{name:"Continue last chat"}).click();
+  await saved.ask("Just Ohio");
+  const restored = saved.dialog.getByRole("region",{name:"GDP per capita yearly direction"});
+  await expect(restored.getByRole("heading")).toHaveText("Did GDP per capita fall in any year from 2020 to 2023?");
+  await expect(restored.locator("dt")).toHaveText("Ohio");
+  await saved.ask("Open the first state");
+  await expect(next).toHaveURL("/ohio");
 });
