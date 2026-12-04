@@ -66,8 +66,9 @@ test("archived GDP distinguishes current dollars from inflation-adjusted dollars
   await ask("What was the GDP of Maui County, Hawaii in 2001?");
   await expect(dialog).toContainText("BEA has no separate GDP series");
   await expect(dialog).not.toContainText("$0");
-  await ask("What was the real GDP of Potter County, Texas in 2001?");
+  await ask("What was the GDP of Potter County, Texas in 2001 in chained 2017 U.S. dollars?");
   await expect(dialog).toContainText("$6,931,519,000 in 2001 (chained 2017 dollars)");
+  await expect(dialog).not.toContainText("in 2017 (chained");
   await dialog.locator('a[href*="gdpYear=2001"]').click();
   const table = page.getByRole("region",{name:"County GDP history"});
   await expect(table.getByRole("row",{name:/2001 \$4,907,737,000 \$6,931,519,000/})).toBeVisible();

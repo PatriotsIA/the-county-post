@@ -14,7 +14,7 @@ export function economicKey(question: string): CountyEconomicMetric["key"] {
   if (/unemployment/i.test(question)) return "unemployment-rate";
   if (/per.capita|per person/i.test(question) && /income/i.test(question)) return "per-capita-personal-income";
   if (/household income/i.test(question)) return "median-household-income";
-  if (/\breal\b|inflation.adjusted|chained (?:2017 )?dollars/i.test(question)) return "real-gross-domestic-product";
+  if (/\breal\b|inflation.adjusted|chained (?:2017 )?(?:U\.S\. )?dollars/i.test(question)) return "real-gross-domestic-product";
   return "gross-domestic-product";
 }
 
@@ -29,14 +29,14 @@ export function economicFollowup(reply: string, previous: string) {
   if (/^(?:and |(?:what|how) about )?(?:this|last) year[.?!]*$/i.test(reply)) return subject + " " + reply;
   if (yearsQuestion.test(reply)) return "Available years for " + subject;
   if (/^(?:(?:and|what about|show me|use) (?:the )?)?(?:latest|most recent)(?: (?:figure|year|value))?[.?!]*$/i.test(reply))
-    return subject;
+    return subject + " latest";
   if (yearReply.test(reply) || recentYears.exec(reply)?.[0].toLowerCase() === reply.toLowerCase())
     return subject + " " + reply;
   if (changeReply.test(reply)) {
     const tail = reply.match(/\b(?:from|between|since|in) (.+)/i)?.[1];
     if (tail && !yearReply.test(tail)) return;
     // When no dates were restated, retain the endpoints of the displayed answer.
-    const periodText = tail ? reply : previous.replace(/chained 2017 dollars/gi, "");
+    const periodText = tail ? reply : previous.replace(/chained 2017 (?:U\.S\. )?dollars/gi, "");
     const periods = periodText.match(/\b(?:since )?(?:19|20)\d{2}\b|\b(?:this|last) year\b/gi) || [];
     return subject + " change " + periods.join(" and ");
   }
@@ -95,7 +95,7 @@ export function economicAnswer(question: string, county: string, metric: CountyE
   if (/available years for|(?:what|which) years (?:do you have|can i (?:see|compare)|.*(?:available|published))|(?:list|show) (?:the )?available years/i.test(question))
     return { ...common, availableYears: available, lines: [yearsLine, "Choose or type a year, or ask how it changed between two years."], recordNotes: [credit] };
 
-  const periodText = question.replace(/chained 2017 dollars/gi, "");
+  const periodText = question.replace(/chained 2017 (?:U\.S\. )?dollars/gi, "");
   const wantsChange = /\b(?:chang(?:e|ed)|grow(?:th|n)?|grew|increased?|decreased?|declined?|rise|rose|fall|fell|difference|gain|drop)\b/i.test(question);
   const years = reportingYears(periodText, available, wantsChange);
   const points = years.map(year => economicObservation(metric, year));
