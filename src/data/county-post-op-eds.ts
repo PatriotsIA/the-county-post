@@ -413,8 +413,40 @@ export const mellonNvidiaOpEd = {
   authorLink: { path: ITM_TRADING_PATH, label: "More from Stan Roberts & ITM Trading" },
 } as const;
 
+const holidayFamilyOpEd = {
+  id: "county-post-op-ed-holiday-family",
+  slug: "the-holidays-are-about-family",
+  path: "/op-eds/the-holidays-are-about-family",
+  category: "Opinion",
+  title: "The Holidays Are About Family — But Healthy Families Don't Have to Be Perfect",
+  deck: "The holidays will never be perfect, because families aren't perfect. But they can be meaningful.",
+  byline: "By Kristin Griswold, The County Post",
+  authorName: "Kristin Griswold",
+  publishedAt: "2026-12-04T16:45:55.757Z",
+  paragraphs: [
+    "There is something about the holiday season that brings family to the forefront of our minds. The decorations go up, familiar songs fill the air, invitations are extended, and expectations begin to build. We picture gatherings around a dinner table, laughter in the living room, children opening presents, and generations coming together to celebrate.",
+    "But for many people, the holidays aren't quite that picture-perfect.",
+    "Family relationships can be complicated. Old disagreements resurface, personalities clash, long-standing resentments find their way into conversations, and sometimes the people we love most are also the people who challenge us the most. Add holiday stress, financial pressures, travel, busy schedules, and the expectation that everyone should be cheerful, and even the healthiest family can feel the strain.",
+    "Perhaps this is the perfect time of year to remind ourselves what a healthy family dynamic really looks like.",
+    "First, it starts with understanding that **being family does not mean we always have to agree.** Healthy families can disagree without becoming disagreeable. They can have different political views, religious beliefs, lifestyles, and opinions without turning every gathering into a debate or a battleground. Respect does not require agreement, and love should never be conditional on everyone thinking alike.",
+    "Second, healthy family relationships require boundaries. We sometimes confuse family loyalty with an obligation to tolerate everything. It is perfectly reasonable to decide what subjects are off-limits, how much time we can comfortably spend together, and what behavior we are unwilling to accept. Boundaries are not acts of hostility. They are often what allow relationships to survive.",
+    "There is also something to be said for letting go of the need to revisit every disagreement. Not every comment deserves a response. Not every difference needs to be settled before dessert. Sometimes the most mature thing we can do is change the subject, offer a little grace, or simply choose not to participate in an argument.",
+    "And let's not forget the importance of inclusion. Holidays can be especially difficult for those who are grieving, recently divorced, estranged from relatives, financially struggling, or spending the season alone. A healthy family makes room for people who may not fit the traditional holiday mold. It recognizes that happiness cannot be demanded and that everyone carries something we may know nothing about.",
+    "Perhaps one of the greatest gifts we can give one another is the freedom to be human. Parents make mistakes. Adult children make their own choices. Siblings grow in different directions. Grandparents have expectations, and younger generations have their own ideas about how life should be lived. Healthy families recognize that relationships must evolve. Holding people hostage to who they were ten or twenty years ago prevents everyone from moving forward.",
+    "Most importantly, we should remember that children are watching. They notice how adults speak to one another, how disagreements are handled, whether apologies are offered, and whether kindness is extended even when people are frustrated. The family traditions they remember may not be the expensive gifts or elaborate meals. They may remember whether they felt welcome, whether they were heard, and whether the adults around them treated one another with respect.",
+    "None of this means families must pretend everything is wonderful. Sometimes relationships are genuinely unhealthy, and distance may be necessary. Reconciliation takes effort from more than one person, and forgiveness does not mean allowing someone to repeatedly hurt you. There is a difference between making peace and simply keeping the peace at your own expense.",
+    "As we move through another holiday season, perhaps we should spend less time worrying about creating the perfect celebration and more time creating a healthy environment.",
+    "Put down the phone. Listen a little longer. Be generous with compliments and careful with criticism. Don't measure love by the price of a present or the number of hours someone spends at your table. Reach out to someone who may be alone. And when disagreements arise, remember that winning an argument is rarely worth damaging a relationship.",
+    "The holidays will never be perfect, because families aren't perfect. But they can be meaningful.",
+    "At the end of the day, a healthy family isn't one that never argues, never disappoints, or always gets along. It is one where people feel respected, where differences are allowed, where apologies matter, and where love is demonstrated through actions rather than simply assumed because of a shared last name.",
+    "Maybe that is the holiday gift we all need most: a little more understanding, a little less judgment, and the recognition that the greatest family tradition we can pass along is how we treat one another.",
+    "**After all, the best holiday memories aren't necessarily made around a perfect table. They're made when the people sitting around it feel loved, accepted, and at peace.**",
+  ],
+  authorBio: "Kristin Griswold is a contributor to The County Post. The views expressed in this column are those of the author.",
+} as const;
+
 // /gop stays pinned first; the remaining articles are newest first on every opinion desk.
-export const countyPostOpEds: readonly CountyPostOpEd[] = [potterGopSuitOpEd, mellonNvidiaOpEd, fionaOpEd, piaEventsOpEd,stockMarketWipeoutOpEd, midtermsOpEd, globalAiBubbleOpEd, paxtonRallyOpEd, enoughAboutTheOtherGuyOpEd, texasMailerOpEd, millennialVoiceOpEd, dataCentersOpEd];
+export const countyPostOpEds: readonly CountyPostOpEd[] = [potterGopSuitOpEd, holidayFamilyOpEd, mellonNvidiaOpEd, fionaOpEd, piaEventsOpEd,stockMarketWipeoutOpEd, midtermsOpEd, globalAiBubbleOpEd, paxtonRallyOpEd, enoughAboutTheOtherGuyOpEd, texasMailerOpEd, millennialVoiceOpEd, dataCentersOpEd];
 
 export const featuredCountyPostOpEds: NewsFeedItem[] = countyPostOpEds.map((article) => ({
   id: article.id,
