@@ -26,38 +26,48 @@ type Geometry = { id: string; arcs: number[][] | number[][][] };
 type Atlas = {
   transform: unknown;
   arcs: number[][][];
-  objects: Record<"counties" | "states", { geometries: Geometry[] }>;
+  objects: Record<"counties" | "states" | "nation", { geometries: Geometry[] }>;
 };
+
+function sliceMap(atlas: Atlas, counties: Geometry[], states: Geometry[], nation?: Geometry[]) {
+  const arcs: number[][][] = [];
+  const indices = new Map<number, number>();
+  function remap(value: number | NestedArcs): number | NestedArcs {
+    if (Array.isArray(value)) return value.map(remap);
+    const index = value < 0 ? ~value : value;
+    let local = indices.get(index);
+    if (local === undefined) {
+      if (!atlas.arcs[index]) throw new Error(`Missing arc ${index}`);
+      local = arcs.push(atlas.arcs[index]) - 1;
+      indices.set(index, local);
+    }
+    return value < 0 ? ~local : local;
+  }
+  const collection = (geometries: Geometry[]) => ({
+    type: "GeometryCollection",
+    geometries: geometries.map(g => ({ ...g, arcs: remap(g.arcs) })),
+  });
+  return {
+    type: "Topology", transform: atlas.transform, arcs,
+    objects: {
+      counties: collection(counties),
+      states: collection(states),
+      ...(nation && { nation: collection(nation) }),
+    },
+  };
+}
 
 function mapSlices(): Record<string, unknown> {
   const atlas: Atlas = JSON.parse(readFileSync("public/data/counties-albers-10m.json", "utf8"));
-  const states: Record<string, unknown> = {};
+  const maps: Record<string, unknown> = {
+    national: sliceMap(atlas, [], atlas.objects.states.geometries, atlas.objects.nation.geometries),
+  };
   for (const state of atlas.objects.states.geometries) {
     const prefix = String(state.id).padStart(2, "0");
     const counties = atlas.objects.counties.geometries.filter(g => String(g.id).padStart(5, "0").startsWith(prefix));
-    const arcs: number[][][] = [];
-    const indices = new Map<number, number>();
-    function remap(value: number | NestedArcs): number | NestedArcs {
-      if (Array.isArray(value)) return value.map(remap);
-      const index = value < 0 ? ~value : value;
-      let local = indices.get(index);
-      if (local === undefined) {
-        if (!atlas.arcs[index]) throw new Error(`Missing arc ${index} in state ${prefix}`);
-        local = arcs.push(atlas.arcs[index]) - 1;
-        indices.set(index, local);
-      }
-      return value < 0 ? ~local : local;
-    }
-    const collection = (geometries: Geometry[]) => ({
-      type: "GeometryCollection",
-      geometries: geometries.map(g => ({ ...g, arcs: remap(g.arcs) })),
-    });
-    states[prefix] = {
-      type: "Topology", transform: atlas.transform, arcs,
-      objects: { counties: collection(counties), states: collection([state]) },
-    };
+    maps[prefix] = sliceMap(atlas, counties, [state]);
   }
-  return states;
+  return maps;
 }
 
 type NestedArcs = Array<number | NestedArcs>;

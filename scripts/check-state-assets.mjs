@@ -22,7 +22,7 @@ console.log(`Verified ${slices.length} turnout files against the national source
 
 const atlas = read("dist/data/counties-albers-10m.json");
 const mapFiles = readdirSync("dist/data/maps/states");
-assert.equal(mapFiles.length, atlas.objects.states.geometries.length);
+assert.equal(mapFiles.length, atlas.objects.states.geometries.length + 1);
 function expand(geometry, topology) {
   function coordinates(value) {
     if (Array.isArray(value)) return value.map(coordinates);
@@ -43,4 +43,13 @@ for (const state of atlas.objects.states.geometries) {
     assert.deepEqual(shard.objects[name].geometries.map(g => expand(g, shard)), expected.map(g => expand(g, atlas)));
   }
 }
-console.log(`Verified geometry, order and arc direction in all ${mapFiles.length} map files.`);
+const nationalFile = mapFiles.find(name => name.startsWith("national-"));
+assert.ok(nationalFile);
+const national = read(`dist/data/maps/states/${nationalFile}`);
+assert.deepEqual(national.transform, atlas.transform);
+assert.deepEqual(national.objects.counties.geometries, []);
+for (const key of ["states", "nation"]) {
+  assert.deepEqual(national.objects[key].geometries.map(g => expand(g, national)),
+    atlas.objects[key].geometries.map(g => expand(g, atlas)));
+}
+console.log(`Verified state and national geometry, order and arc direction in all ${mapFiles.length} map files.`);
