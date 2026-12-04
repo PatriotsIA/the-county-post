@@ -1,6 +1,6 @@
 import { asksForGDPPerPerson, meanCommute, rentBurden, surveyMeasures, relatedSurveyMeasure, perPersonGDP, perPersonGDPMessage } from "./fetch-survey-measures";
 import { acceptsComparisonOffer, asksForLowerFigure, comparisonRank, trendReply, placeCorrection, removalName } from "./fetch-comparison-followup";
-import { stateData, populationSource } from "./fetch-state-data";
+import { stateData, populationSourceFor, populationPrecision } from "./fetch-state-data";
 import { countyCountQuestion, stateMeasures, type Comparison } from "./fetch-state-comparison";
 import { countyCrimeMeasures, countyCrimeMeasure } from "./county-crime-measures";
 import type { ChatLink } from "./fetch-chat-context";
@@ -940,14 +940,16 @@ export function comparisonSeries(
       if (!year || !years.includes(year)) return missing(year);
       if (metric === "population") {
         const value = row.population[year];
+        const source = populationSourceFor(Number(year))!;
         return {
           text: formatAtlasValue(value, "number"),
           value,
           kind: "number",
           period: "July 1, " + year,
-          basis: "Census statewide population estimates Vintage 2025|" + year,
-          source: "Census population estimates · Vintage 2025",
-          url: populationSource,
+          basis: source.name + "|" + year,
+          note: Number(year) <= 1969 ? populationPrecision : undefined,
+          source: source.name,
+          url: source.url,
         };
       }
       const [value, margin] = row[metric];

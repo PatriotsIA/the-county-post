@@ -25,10 +25,10 @@ export function overviewPlaces(question: string) {
 }
 
 export function editionStatisticsQuestion(text: string, home?: CountySite, state?: StateSite, prior?: EditionStatistics, measureScope?: Pick<EditionStatistics, "state" | "year">): EditionStatistics | undefined {
-  const years = text.match(/\b(?:19|20)\d{2}\b/g) || [];
+  const years = text.match(/\b(?:1[789]|20)\d{2}\b/g) || [];
   if (years.length > 1) return;
   const year = years[0];
-  const question = normalizeEditionQuestion(text).replace(/(?:\b(?:in|for|from|just)\s+)?\b(?:19|20)\d{2}\b/ig, "")
+  const question = normalizeEditionQuestion(text).replace(/(?:\b(?:in|for|from|just)\s+)?\b(?:1[789]|20)\d{2}\b/ig, "")
     .replace(/[?.!]+$/g, "").replace(/,?\s*please\s*$/i, "").trim();
   const namedOverview = /^(?:(?:please )?(?:show|tell|give) me (?:the )?data (?:for|on|about|in) (.+)|(.+?)(?:[’']s)? (?:state )?data)$/i.exec(question);
   const dataState = stateSubject(namedOverview?.[1] || namedOverview?.[2]);
