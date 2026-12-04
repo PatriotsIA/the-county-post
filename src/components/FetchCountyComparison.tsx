@@ -1,3 +1,4 @@
+import { archivedGDPYear, gdpHistoryId, gdpHistoryPath } from "../lib/county-gdp-history";
 import { countyBoundaryNote, countyPopulationPath, populationHistoryId } from "../lib/county-population-history";
 import { FetchComparisonOverview } from "./FetchRegionStatistics";
 import type { FigureTopic } from "../lib/fetch-figure-help";
@@ -129,7 +130,9 @@ function CountyFigures({
   annualRent,
   showAnnualRent,
   retryRanking,
+  archiveGDP,
 }: {
+  archiveGDP: boolean;
   regional?: boolean;
   topic?: FigureTopic;
   percentGap?: "higher" | "lower";
@@ -158,7 +161,7 @@ function CountyFigures({
     async function load() {
       while (!abort.signal.aborted && next < pending.length) {
         const place = pending[next++];
-        const series = await comparisonSeries(place, measure, abort.signal).catch(() => null);
+        const series = await comparisonSeries(place, measure, abort.signal, archiveGDP).catch(() => null);
         if (abort.signal.aborted) return;
         const id = placeKey(place);
         cache.current.set(id, series);
@@ -167,7 +170,7 @@ function CountyFigures({
     }
     void Promise.all(Array.from({ length: Math.min(4, pending.length) }, load));
     return () => abort.abort();
-  }, [places, measure, attempt]);
+  }, [places, measure, attempt, archiveGDP]);
 
   const series = places.map((p) => loaded[placeKey(p)]);
   const complete = query.slots.every(s => s.county || s.statewide);
@@ -294,8 +297,9 @@ function CountyFigures({
         const atExtreme = (limit?: number) => canOrder && value !== undefined && limit !== undefined &&
           (trend ? Math.abs(value - limit) < 1e-8 : value === limit);
         const countyHistory = measure.key === "population" && "fips" in c;
-        const path = countyHistory ? countyPopulationPath(c, Number(periods.at(-1))) : comparisonPath(c, measure);
-        const history = "fips" in c && "series" in measure && periods.length
+        const gdpArchive = archiveGDP && "fips" in c;
+        const path = gdpArchive ? gdpHistoryPath(c, periods.at(-1)) : countyHistory ? countyPopulationPath(c, Number(periods.at(-1))) : comparisonPath(c, measure);
+        const history = !gdpArchive && "fips" in c && "series" in measure && periods.length
           ? new URLSearchParams({ series: measure.series, years: periods.join(",") }).toString() : "";
         return (
           <section key={placeKey(c)} aria-label={label(c)}>
@@ -336,7 +340,7 @@ function CountyFigures({
               data-fetch-loading={loading || undefined}
               data-fetch-target={
                 hasFigure && "fips" in c
-                  ? countyHistory ? populationHistoryId : "domain" in measure
+                  ? gdpArchive ? gdpHistoryId : countyHistory ? populationHistoryId : "domain" in measure
                     ? "atlas-" + measure.key
                     : "econ-" + measure.series + (history ? "-years" : "")
                   : undefined
@@ -405,6 +409,8 @@ export function FetchCountyComparison({
     ],
     [query.slots],
   );
+  const archiveGDP = ["gdp", "real-gdp"].includes(query.measure?.key || "") &&
+    [query.year, query.trend?.from, query.trend?.to].some(archivedGDPYear);
   const selected = useMemo(() => new Set(places.map(placeKey)), [places]);
   const unresolved = query.slots.some((s) => !s.county && !s.statewide);
   const [editing, setEditing] = useState<CountySlot>();
@@ -490,7 +496,8 @@ export function FetchCountyComparison({
       {!choices?.savedLinks && !query.criteria && query.measure && places.length > 0 && (
         <CountyFigures
           regional={regional}
-          key={query.measure.key}
+          key={query.measure.key + archiveGDP}
+          archiveGDP={archiveGDP}
           topic={topic}
           percentGap={percentGap}
           annualRent={annualRent}

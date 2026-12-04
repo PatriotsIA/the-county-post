@@ -1,3 +1,4 @@
+import { archivedGDPYear } from "../lib/county-gdp-history";
 import { FetchCountySources } from "./FetchCountySources";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -36,7 +37,7 @@ export function FetchCompoundFigures({
         const i = next++;
         for (const { measure } of criteria) {
           try {
-            const series = await comparisonSeries(places[i], measure, controller.signal);
+            const series = await comparisonSeries(places[i], measure, controller.signal, archivedGDPYear(query.year));
             rows[i].push(series.figure(query.year));
           } catch {
             rows[i].push({ text: "Temporarily unavailable." });

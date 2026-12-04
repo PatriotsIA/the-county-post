@@ -1,3 +1,4 @@
+import { archivedGDPMetric, countyGDPRelease, gdpHistoryId, gdpHistoryPath, historicGDPRequest } from "../lib/county-gdp-history";
 import { asksForGDPPerPerson, perPersonGDPMessage } from "../lib/fetch-survey-measures";
 import { schoolClosure } from "../lib/fetch-text-match";
 import { dateInputValue, changesWindow } from "../lib/fetch-visits";
@@ -324,11 +325,28 @@ async function readAnswer(
   if (!county) throw new Error("County required");
   if (kind === "gdp") {
     if (asksForGDPPerPerson(question)) return { outcome: "clarification", lines: [perPersonGDPMessage, "Ask for total GDP to see the county figure."] };
+    const key = economicKey(question);
+    if (key.endsWith("domestic-product") && historicGDPRequest(question)) {
+      const metric = await archivedGDPMetric(county.fips, key === "real-gross-domestic-product");
+      signal.throwIfAborted();
+      const periods = question.replace(/chained 2017 (?:U\.S\. )?dollars/gi, "").match(/\b(?:1[789]|20)\d{2}\b/g);
+      const path = gdpHistoryPath(county, periods?.at(-1));
+      if (!metric) return {outcome:"empty", lines:["BEA has no separate GDP series for this county identifier."], path,
+        links:[{title:"BEA county GDP summary",url:countyGDPRelease.url}]};
+      const text = periods || /available|latest|recent/i.test(question) ? question : question + " from " + countyGDPRelease.start + " to " + countyGDPRelease.end;
+      return {...economicAnswer(text, county.displayName, metric, "BEA county GDP summary · " + countyGDPRelease.date),
+        path, targetId: gdpHistoryId};
+    }
     const data = await fetchCountyEconomicData(county.state.slug, county.slug, signal);
     if (data.county?.fips !== county.fips) throw new Error("County mismatch");
-    const metric = data.metrics.find(m => m.key === economicKey(question));
-    return metric ? economicAnswer(question, county.displayName, metric)
-      : { outcome: "empty", lines: ["The county economic feed has no published figure for this measure."] };
+    const metric = data.metrics.find(m => m.key === key);
+    const result: ContentResult = metric ? economicAnswer(question, county.displayName, metric)
+      : {outcome: "empty", lines: ["The county economic feed has no published figure for this measure."]};
+    if (key.endsWith("domestic-product") && (result.availableYears || !metric)) {
+      result.links = [...(result.links ?? []), {title: "Check the BEA GDP history (" + countyGDPRelease.start + "–" + countyGDPRelease.end + ")",
+        url: gdpHistoryPath(county), targetId: gdpHistoryId}];
+    }
+    return result;
   }
   const weather = await fetchCountyWeather(county.state.slug, county.slug, signal, options.refresh);
   if (weather.county.fips !== county.fips) throw new Error("County mismatch");

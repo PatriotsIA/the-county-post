@@ -1,3 +1,4 @@
+import { archivedGDPMetric, countyGDPRelease } from "./county-gdp-history";
 import { availablePopulationYears, countyPopulation, countyPopulationSource, firstPopulationYear } from "./county-population-history";
 import { asksForGDPPerPerson, meanCommute, rentBurden, surveyMeasures, relatedSurveyMeasure, perPersonGDP, perPersonGDPMessage } from "./fetch-survey-measures";
 import { acceptsComparisonOffer, asksForLowerFigure, comparisonRank, trendReply, placeCorrection, removalName } from "./fetch-comparison-followup";
@@ -938,7 +939,23 @@ export function comparisonSeries(
   place: ComparisonPlace,
   measure: Measure,
   signal: AbortSignal,
+  archiveGDP = false,
 ): Promise<CountySeries> {
+  if ("fips" in place && archiveGDP && (measure.key === "gdp" || measure.key === "real-gdp")) {
+    return archivedGDPMetric(place.fips, measure.key === "real-gdp").then(metric => {
+      signal.throwIfAborted();
+      if (!metric) return {years: [], figure: missing};
+      const years = metric.observations.map(o => o.date.slice(0,4));
+      return {years, figure(year = years.at(-1)) {
+        const value = economicObservation(metric, year)?.value;
+        if (value == null) return missing(year);
+        return {value, text: value.toLocaleString("en-US", {style:"currency", currency:"USD", maximumFractionDigits:0}),
+          period: year + (measure.key === "real-gdp" ? " · chained 2017 dollars" : " · current dollars"),
+          kind: "currency" as const, basis: "CAGDP1|" + countyGDPRelease.date + "|" + metric.units + "|" + year,
+          source:"BEA county GDP summary · " + countyGDPRelease.date, url:countyGDPRelease.url, countyGDP: measure.key === "gdp"};
+      }};
+    });
+  }
   if ("fips" in place) return countySeries(place, measure, signal);
   const metric = statewideMeasures[measure.key];
   const row = stateData[place.name];

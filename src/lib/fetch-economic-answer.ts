@@ -1,3 +1,4 @@
+import { historicGDPRequest } from "./county-gdp-history";
 import { economicObservation, formatMetricValue, type CountyEconomicMetric } from "./county-economy-api";
 import type { ContentResult } from "./fetch-content";
 
@@ -23,7 +24,8 @@ const recentYears = /\b(?:past|last) (\d{1,2}|two|three|four|five|six|seven|eigh
 const changeReply = /^(?:how (?:much )?(?:did|has) (?:it|that|the (?:figure|rate|value)) (?:change[d]?|grow(?:n)?|grew|rise(?:n)?|fall(?:en)?|increase[d]?|decrease[d]?)|what(?:[’']s| is| was) the (?:difference|change))(?: (?:from|between|since|in) .+)?[.?!]*$/i;
 
 export function economicFollowup(reply: string, previous: string) {
-  const subject = subjects[economicKey(previous)];
+  const key = economicKey(previous);
+  const subject = subjects[key] + (key.endsWith("domestic-product") && historicGDPRequest(previous) ? " BEA history" : "");
   if (/^(?:and |(?:what|how) about )?(?:this|last) year[.?!]*$/i.test(reply)) return subject + " " + reply;
   if (yearsQuestion.test(reply)) return "Available years for " + subject;
   if (/^(?:(?:and|what about|show me|use) (?:the )?)?(?:latest|most recent)(?: (?:figure|year|value))?[.?!]*$/i.test(reply))
@@ -45,7 +47,7 @@ function reportingYears(text: string, available: string[], wantsChange: boolean)
   const calendarYear = new Date().getFullYear();
   const dated = text.replace(/\b(?:last|this) year\b/gi, phrase =>
     String(calendarYear - (phrase.toLowerCase() === "last year" ? 1 : 0)));
-  const years = [...new Set(dated.match(/\b(?:19|20)\d{2}\b/g) || [])].sort();
+  const years = [...new Set(dated.match(/\b(?:1[789]|20)\d{2}\b/g) || [])].sort();
   const window = recentYears.exec(text);
   if (!years.length && window) {
     const words = ["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
@@ -79,14 +81,14 @@ function economicChange(metric: CountyEconomicMetric, subject: string, start: nu
   return subject + " " + direction + " by " + formatMetricValue(metric, magnitude) + relative + ".";
 }
 
-export function economicAnswer(question: string, county: string, metric: CountyEconomicMetric): ContentResult {
+export function economicAnswer(question: string, county: string, metric: CountyEconomicMetric, publisher = metric.source + " via FRED"): ContentResult {
   const key = metric.key;
   const subject = subjects[key];
   const observations = [...(metric.observations || []), metric.previous, metric.latest];
   const available = [...new Set(observations.flatMap(point =>
     point?.date && Number.isFinite(point.value) ? [point.date.slice(0, 4)] : []))].sort();
-  const links = [{ title: metric.seriesId, url: metric.seriesUrl, credit: metric.source + " via FRED" }];
-  const credit = metric.source + " via FRED · " + metric.seriesId;
+  const links = [{ title: metric.seriesId, url: metric.seriesUrl, credit: publisher }];
+  const credit = publisher + " · " + metric.seriesId;
   if (!available.length) return { outcome: "empty", lines: ["The county economic feed has no published figure for this measure."], links };
   const yearsLine = "Available years for " + subject + " in " + county + ": " + available.join(", ") + ".";
   const common = { links, targetId: "econ-" + key };

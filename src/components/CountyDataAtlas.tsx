@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import type { CountySite } from "../data/counties";
 import { atlasDomainLabels } from "../lib/atlas-domain-labels";
 import { CountyPopulationHistory } from "./CountyPopulationHistory";
+import { gdpHistoryPath } from "../lib/county-gdp-history";
 import { countyPopulationPath } from "../lib/county-population-history";
 import { CountyShowUpMeter } from "./CountyShowUpMeter";
 import {
@@ -104,7 +105,11 @@ export function CountyDataAtlasHub({ county }: { county: CountySite }) {
         </>
       ) : null}
       {state.status === "error" && <Link className="button-link" to={`/${county.state.slug}/${county.slug}/data/public-safety`}>Open saved county crime data</Link>}
-      <Link className="section-action" to={countyPopulationPath(county)}>Explore {county.displayName} population history</Link>
+      <section className="card atlas-section" aria-label="Historical county data">
+        <h2>Historical county data</h2>
+        <p><Link to={countyPopulationPath(county)}>Explore {county.displayName} population history</Link></p>
+        <p><Link to={gdpHistoryPath(county)}>Explore {county.displayName} GDP history</Link></p>
+      </section>
       <CountyShowUpMeter county={county} />
     </div>
   );
@@ -167,6 +172,7 @@ export function CountyAtlasDomainPage({
           <AtlasSourceCatalog sources={mergeSources(data.meta.sources, data.metrics.map((metric) => metric.source))} />
         </>
       ) : null}
+      {domain === "economy" && <Link className="section-action" to={gdpHistoryPath(county)}>Explore {county.displayName} GDP history</Link>}
       {domain === "demographics" && <CountyPopulationHistory county={county} />}
       {domain === "civic-elections" ? <CountyShowUpMeter county={county} /> : null}
     </div>

@@ -1,3 +1,5 @@
+import { FetchHistoricalCountyGDP } from "./FetchHistoricalCountyGDP";
+import { countyGDPRelease } from "../lib/county-gdp-history";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { CountySite } from "../data/counties";
@@ -39,6 +41,9 @@ export function FetchHistoricalPopulation({areas, year, label, regionalSource, o
         : counts.length > 1 ? "A total is unavailable. Published figures cover " + available.length + " of " + counts.length + " areas."
         : "No July estimate for this geography in " + year + "."}</p>
       {counts.length > 1 && <p>{counts.length} {codes.length ? "counties or county equivalents" : "state editions"} in this area.</p>}
+      {codes.length > 0 && year >= countyGDPRelease.start
+        ? <FetchHistoricalCountyGDP codes={codes} year={year} people={counts.length === available.length ? available.reduce((a,b)=>a+b,0) : undefined} />
+        : <p>GDP for {year} is unavailable in this snapshot.</p>}
       {area.edition && <Link to={countyPopulationPath(area.edition,year)} onClick={onNavigate}>Open {area.edition.displayName} population history</Link>}
     </div>;
   });
@@ -48,7 +53,6 @@ export function FetchHistoricalPopulation({areas, year, label, regionalSource, o
       {rows}
       {areas.length > limit && <button onClick={() => setLimit(n=>n+20)}>Show more places ({areas.length - limit} remaining)</button>}
       {year <= 1969 && areas.some(a => a.states?.length) && <p>{populationPrecision}</p>}
-      <p>GDP for {year} is unavailable in this snapshot.</p>
       {regionalSource && <p><a href={regionalSource.url}>{regionalSource.name}</a></p>}
       {[...sources].map(([url,name]) => <p key={url}><a href={url} target="_blank" rel="noreferrer">{name}</a></p>)}
     </>}
