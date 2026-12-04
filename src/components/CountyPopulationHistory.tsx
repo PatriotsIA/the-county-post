@@ -34,7 +34,7 @@ function PopulationTable({county, year}: {county: CountySite; year: number}) {
         {year > 0 && !years.includes(year) && <p>No July estimate is available for {year} for this county identifier.</p>}
         <Suspense fallback={null}><PopulationChart row={row} start={firstPopulationYear} first={years[0]} last={years.at(-1)!} /></Suspense>
         <label>Decade <select value={selected} onChange={e => setChosen(Number(e.target.value))}>{decades.map(d => <option key={d} value={d}>{d}s</option>)}</select></label>
-        <table className="county-population-table">
+        <table className="county-history-table">
           <thead><tr><th scope="col">Year</th><th scope="col">Residents</th><th scope="col">Census source</th></tr></thead>
           <tbody>{shown.map(y => {
             const source = countyPopulationSource(county.fips, y)!;

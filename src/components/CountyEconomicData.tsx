@@ -1,5 +1,6 @@
+import { CountyGDPHistory } from "./CountyGDPHistory";
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import type { CountySite } from "../data/counties";
 import {
   fetchCountyEconomicData,
@@ -62,6 +63,7 @@ export function CountyEconomicSnapshot({ county }: { county: CountySite }) {
 export function CountyEconomicData({ county }: { county: CountySite }) {
   const state = useCountyEconomicData(county);
   const [params] = useSearchParams();
+  const {hash} = useLocation();
   const requested = params.get("years") || "";
   const years = /^(?:19|20)\d{2}(?:,(?:19|20)\d{2})?$/.test(requested) ? [...new Set(requested.split(","))] : [];
 
@@ -71,7 +73,7 @@ export function CountyEconomicData({ county }: { county: CountySite }) {
         <div className="economic-data-meta">
           <span>County FIPS: {county.fips}</span>
           <span>
-            Source:{" "}
+            Recent indicators from{" "}
             <a href="https://fred.stlouisfed.org/" target="_blank" rel="noreferrer">
               Federal Reserve Bank of St. Louis
             </a>
@@ -114,11 +116,12 @@ export function CountyEconomicData({ county }: { county: CountySite }) {
         </section>
       ) : null}
 
+      <CountyGDPHistory key={county.fips + params.toString() + hash} county={county} />
       <section className="card economic-methodology">
         <p className="kicker">About the data</p>
         <h2>How to read this county profile</h2>
         <ul>
-          <li>Values are the latest observations available from FRED; annual release schedules differ by agency and series.</li>
+          <li>The indicator cards show the latest observations available from FRED; annual release schedules differ by agency and series.</li>
           <li>“County GDP” uses current dollars. “Real county GDP” uses chained 2017 dollars to account for inflation.</li>
           <li>Changes compare the latest observation with the immediately preceding annual observation.</li>
           <li>FRED republishes data from the Bureau of Labor Statistics, Census Bureau, and Bureau of Economic Analysis.</li>

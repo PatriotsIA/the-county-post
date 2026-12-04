@@ -57,3 +57,31 @@ test("a single county change question uses the requested endpoints", async ({pag
   await expect(dialog).toContainText("No. Increases occurred in 0 of 2 comparable years.");
   await expect(dialog).toContainText("July 1, 2018 · 120,202 residents");
 });
+
+test("archived GDP distinguishes current dollars from inflation-adjusted dollars and opens the source table", async ({page}) => {
+  await page.route("**/v1/counties/**/economic-data", r => r.fulfill({status:503,body:"unavailable"}));
+  const {ask,dialog} = await chat(page);
+  await ask("What was the GDP of Potter County, Texas in 2001?");
+  await expect(dialog).toContainText("$4,907,737,000 in 2001 (current dollars)");
+  await ask("What was the GDP of Maui County, Hawaii in 2001?");
+  await expect(dialog).toContainText("BEA has no separate GDP series");
+  await expect(dialog).not.toContainText("$0");
+  await ask("What was the real GDP of Potter County, Texas in 2001?");
+  await expect(dialog).toContainText("$6,931,519,000 in 2001 (chained 2017 dollars)");
+  await dialog.locator('a[href*="gdpYear=2001"]').click();
+  const table = page.getByRole("region",{name:"County GDP history"});
+  await expect(table.getByRole("row",{name:/2001 \$4,907,737,000 \$6,931,519,000/})).toBeVisible();
+  await expect(table.getByRole("link",{name:/BEA county GDP summary/})).toHaveAttribute("href", /CAGDP1.zip$/);
+});
+
+test("a historic GDP comparison uses one BEA release across three counties", async ({page}) => {
+  const {ask,dialog} = await chat(page);
+  await ask("Compare GDP in Potter, Randall and Lubbock counties in Texas in 2001");
+  for (const [name,amount] of [["Potter","$4,907,737,000"],["Randall","$1,645,195,000"],["Lubbock","$7,109,645,000"]]) {
+    const row = dialog.getByRole("region",{name:name + " County, TX"});
+    await expect(row).toContainText(amount);
+    await expect(row.getByRole("link",{name:/BEA county GDP summary/})).toHaveAttribute("href", /CAGDP1.zip$/);
+  }
+  await ask("Open the highest one");
+  await expect(page).toHaveURL(/texas\/lubbock\/economic-data\?gdpYear=2001#county-gdp-history/);
+});
