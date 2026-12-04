@@ -85,6 +85,7 @@ import countyPostLogo from "./assets/county-post-logo.webp";
 import classifiedsLogo from "./assets/county-post-classifieds-logo-small.webp";
 import "./index.css";
 
+const LazyStatePopulationHistory = lazy(() => import("./components/StatePopulationHistory"));
 const LazyCountyDataAtlasHub = lazy(() =>
   import("./components/CountyDataAtlas").then((module) => ({ default: module.CountyDataAtlasHub })),
 );
@@ -239,7 +240,7 @@ function App() {
   );
 
   useEffect(() => {
-    if (hash !== "#find-a-county" && hash !== "#stan-op-eds" && !/^#desk-[a-z-]+$/.test(hash)) return;
+    if (hash !== "#find-a-county" && hash !== "#stan-op-eds" && hash !== "#population-history" && !/^#desk-[a-z-]+$/.test(hash)) return;
     const frame = requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" }));
     return () => cancelAnimationFrame(frame);
   }, [hash, pathname]);
@@ -783,9 +784,21 @@ function StateCountyIndex({ state }: { state: StateSite }) {
   );
 }
 
+function StatePopulationDisclosure({name, year, initiallyOpen}: {name: string; year: number; initiallyOpen: boolean}) {
+  const [open, setOpen] = useState(initiallyOpen);
+  return <section className="section" id="population-history">
+    <details open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary>{name} population history</summary>
+      {open && <Suspense fallback={<p>Loading population history…</p>}><LazyStatePopulationHistory name={name} year={year} /></Suspense>}
+    </details>
+  </section>;
+}
+
 function StatePage() {
   const { stateSlug } = useParams<{ stateSlug: string }>();
   const state = getStateBySlug(stateSlug);
+  const {hash, search} = useLocation();
+  const populationYear = Number(new URLSearchParams(search).get("populationYear"));
   const stateLeadPage = useNewsPage(state ? statePageApiPath(state.slug) : undefined, pageLeadSections, LEAD_PREFETCH_LIMIT);
   const loadStateBackground = canLoadBackgroundPage(stateLeadPage);
   const stateBackgroundLoader = useSequentialFeedLoader(loadStateBackground, pageBackgroundSections.length + 1, state?.slug || "");
@@ -820,6 +833,7 @@ function StatePage() {
       <CountyDirectorySearch />
 
       <StateCountyIndex state={state} />
+      <StatePopulationDisclosure key={state.slug + search + hash} name={state.name} year={populationYear} initiallyOpen={hash === "#population-history"} />
       {classifiedsUrl ? <section className="section"><h2>{state.name} classifieds</h2><p><a href={classifiedsUrl}>Browse statewide listings</a></p><p>Choose a county in the marketplace to post an item.</p></section> : null}
 
       <NewsFeedSection

@@ -2,7 +2,8 @@ import { FetchStateYearlyDirection } from "./FetchStateYearlyDirection";
 import { Link } from "react-router-dom";
 import type { Comparison } from "../lib/fetch-state-comparison";
 import { stateGDP, type useStatistics } from "../lib/fetch-statistics-snapshot";
-import { populationSource, stateData } from "../lib/fetch-state-data";
+import { StatePopulationSources } from "./StatePopulationSources";
+import { populationCoverage, populationYears, stateData } from "../lib/fetch-state-data";
 
 const list = new Intl.ListFormat("en-US");
 const signed = new Intl.NumberFormat("en-US", {signDisplay: "exceptZero", maximumFractionDigits: 2});
@@ -47,7 +48,7 @@ export function FetchStateChange({query, snapshot, onNavigate}: {query: Comparis
   const yearly = query.changeBasis === "yearly";
   const directionCheck = query.changeBasis === "everyYear" || query.changeBasis === "anyYear";
   const span = to - from;
-  const available = economic ? data!.years : [2020, 2025];
+  const available = economic ? data!.years : [populationYears.at(-1)!, populationYears[0]];
   const firstStep = Math.max(from + 1, available[0]);
   const lastStep = Math.min(to, available.at(-1)!);
   const steps = yearly || peak || directionCheck ? Array.from({length: Math.max(0, lastStep - firstStep + 1)}, (_, i) => firstStep + i) : [];
@@ -70,7 +71,8 @@ export function FetchStateChange({query, snapshot, onNavigate}: {query: Comparis
   const sources = <>
     {economic && <a href={data!.bea} target="_blank" rel="noreferrer">BEA GDP · {data!.beaRelease}</a>}
     {economic && perCapita && " · "}
-    {(!economic || perCapita) && <a href={perCapita ? data!.census : populationSource} target="_blank" rel="noreferrer">Census population estimates · Vintage 2025</a>}
+    {!economic && <StatePopulationSources from={from} to={to} />}
+    {perCapita && <a href={data!.census} target="_blank" rel="noreferrer">Census population estimates · Vintage 2025</a>}
   </>;
   if (directionCheck) return <section className="fetch-measure" aria-label={label + " yearly direction"}>
     <FetchStateYearlyDirection rows={rows} from={from} to={to} label={economic ? label : "population"} decline={decline}
@@ -98,12 +100,13 @@ export function FetchStateChange({query, snapshot, onNavigate}: {query: Comparis
   const perYear = average ? " per year" : "";
   const direction = decline ? "decline" : "increase";
   const peakLabel = "Largest one-year " + direction;
+  const coverage = economic ? "The available estimates cover " + available[0] + " through " + available.at(-1) + "." : populationCoverage;
   let summary: string;
-  if (peak && !complete) summary = "A yearly ranking needs a comparable change for every year in " + from + "–" + to + ". The available estimates cover " + available[0] + " through " + available.at(-1) + ".";
+  if (peak && !complete) summary = "A yearly ranking needs a comparable change for every year in " + from + "–" + to + ". " + coverage;
   else if (peak && !leaders.length) summary = (rows.length === 1 ? rows[0].state.name : "None of the selected states") + (rows.length === 1 ? " recorded no " : " recorded a ") + "yearly " + direction + " in " + label + " during this period.";
   else if (peak) summary = leaders.map(row => row.state.name + " (" + row.periods + ")").join(", ") + " had the largest one-year " + direction + " in " + label + ", " + magnitude(winner) + ".";
   else if (!complete && byPercent && rows.some(row => row.start === 0)) summary = "Percentage growth is unavailable from a zero starting value. Ask for the change in " + (economic ? "dollars." : "residents.");
-  else if (!complete) summary = "A growth ranking needs " + series + " figures for every selected state at both ends of the period. The available estimates cover " + available[0] + " through " + available.at(-1) + ".";
+  else if (!complete) summary = "A growth ranking needs " + series + " figures for every selected state at both ends of the period. " + coverage;
   else if ((economic || average || yearly) && rows.length === 1) {
     const row = rows[0];
     summary = label + " in " + row.state.name + (row.value === 0 ? " was unchanged." : (row.value! > 0 ? " increased by " : " decreased by ") + magnitude(row.value!) + perYear + ".");

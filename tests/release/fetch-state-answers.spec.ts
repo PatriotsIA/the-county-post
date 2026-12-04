@@ -305,7 +305,7 @@ test("relative years step from the reported year and a requested comparison show
   await ask("2020");
   await ask("One year earlier");
   await expect(dialog.getByText("July 1, 2019")).toBeVisible();
-  await expect(dialog.locator("dd")).toHaveText(["Unavailable", "Unavailable"]);
+  await expect(dialog.locator("dd")).toHaveText(["4,215,959", "1,357,523"]);
 });
 
 test("a saved implicit year follows the original answer from a different edition", async ({page, context}) => {
@@ -416,6 +416,8 @@ test("a decline keeps its two years and a state with no loss never wins", async 
   await expect(dialog.getByText(/No selected state recorded that kind/)).toBeVisible();
   await expect(page).toHaveURL("/ohio");
   await ask("Which grew fastest from 2018 to 2022?");
+  await expect(answer).toContainText("Idaho had the largest percentage increase");
+  await ask("Which grew fastest from 1899 to 2022?");
   await expect(answer).toContainText(/needs population figures for every selected state/);
   await ask("Open the fastest-growing state");
   await expect(page).toHaveURL("/ohio");
@@ -762,4 +764,38 @@ test("a saved per-capita direction check keeps its period and admits a new geogr
   await expect(restored.locator("dt")).toHaveText("Ohio");
   await saved.ask("Open the first state");
   await expect(next).toHaveURL("/ohio");
+});
+
+test("Census history answers years across releases, early estimates, and territorial gaps", async ({page}) => {
+  const {ask, dialog} = await chat(page, "/");
+  await ask("Did the population in California grow every year from 2018 to 2025?");
+  const answer = dialog.getByRole("region", {name: "Population yearly direction"});
+  await expect(answer.locator("dd strong")).toHaveText("No");
+  await expect(answer).toContainText("Rose in 2019, 2023, and 2024.");
+  await expect(answer).toContainText("Fell in 2020, 2021, 2022, and 2025.");
+  await expect(answer.getByRole("link", {name: /2010–2019/})).toBeVisible();
+  await expect(answer.getByRole("link", {name: /Vintage 2025/})).toBeVisible();
+  await ask("Show me each year");
+  await expect(dialog.getByRole("listitem").filter({hasText:"2019 · 39,547,995 · +12,075 residents"})).toBeVisible();
+  await expect(dialog.getByRole("listitem").filter({hasText:"2020 · 39,527,808 · -20,187 residents"})).toBeVisible();
+  await ask("Compare population in California and Alaska in 1900");
+  await expect(dialog.locator("dd")).toHaveText(["1,490,000", "Unavailable"]);
+  await expect(dialog.getByText(/nearest thousand/)).toBeVisible();
+  await ask("What about 1970?");
+  await expect(dialog.locator("dd").first()).toHaveText("20,045,806");
+  await expect(dialog.getByRole("link", {name: /summed by state/})).toBeVisible();
+});
+
+test("state editions publish the same historical estimates and Census source as Fetch", async ({page}) => {
+  const {ask, dialog} = await chat(page, "/texas/potter");
+  await ask("What was the population of California in 2019?");
+  await expect(dialog.locator("dd")).toHaveText("39,547,995");
+  await dialog.getByRole("link", {name:"Open California population history"}).click();
+  await expect(page).toHaveURL("/california?populationYear=2019#population-history");
+  await expect(page.getByLabel("Decade")).toHaveValue("2010");
+  const section = page.locator("#population-history");
+  await expect(section.getByRole("row", {name:"2019 39,547,995"})).toBeVisible();
+  await expect(section.getByRole("link", {name:/Census intercensal estimates/})).toHaveAttribute("href", /nst-est2020int-pop.xlsx$/);
+  await page.getByLabel("Decade").selectOption("1980");
+  await expect(section.getByRole("row", {name:"1980 23,800,800"})).toBeVisible();
 });

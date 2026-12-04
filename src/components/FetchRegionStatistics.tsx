@@ -5,6 +5,8 @@ import { states, type StateSite } from "../data/states";
 import type { FetchRegion } from "../lib/fetch-regions";
 import { statewideCrime } from "../lib/county-crime";
 import type { EditionStatistics } from "../lib/fetch-edition-statistics";
+import { StatePopulationSources } from "./StatePopulationSources";
+import { stateData, populationCoverage, populationHistoryPath } from "../lib/fetch-state-data";
 import { historicalPopulation } from "../lib/fetch-atlas";
 import { areaId, gdpPerResident, useStatistics } from "../lib/fetch-statistics-snapshot";
 
@@ -43,14 +45,20 @@ export function FetchRegionStatistics({ region, state, edition, year, detail, on
     }
     return sum;
   }
-  const population = total("p", index);
-  const previous = total("p", index - 1);
+  const population = statewide && selected ? stateData[statewide.name].population[selected] : total("p", index);
+  const previous = statewide && selected ? stateData[statewide.name].population[selected - 1] : total("p", index - 1);
   const gdp = total("g", index);
   const perResident = detail === "gdpPerCapita" ? gdpPerResident(gdp, population) : undefined;
   const change = population != null && previous != null ? population - previous : undefined;
 
   const crime = (detail === "crime" || detail === "violentCrime" || detail === "propertyCrime") && statewide ? statewideCrime(statewide.abbr) : undefined;
   const name = county ? county.displayName + ", " + county.state.abbr : statewide?.name || region?.name;
+  if (statewide && selected && selected < 2020 && !crime) return <section data-fetch-year={selected} aria-label="Edition statistics">
+    <h3>{name}</h3><p>July 1, {selected} · {population == null ? populationCoverage : <strong>{number.format(population)} residents</strong>}</p>
+    {population != null && <StatePopulationSources from={selected} />}
+    <p>GDP for {selected} is unavailable in this edition.</p>
+    <Link onClick={onNavigate} to={populationHistoryPath(statewide.slug, selected)}>Open {name} population history</Link>
+  </section>;
   return <section data-fetch-year={index >= 0 ? selected : undefined} aria-label={region ? "Regional statistics" : "Edition statistics"}>
     <h3>{name}{scope ? " · " + scope.name : ""}</h3>
 
@@ -73,7 +81,7 @@ export function FetchRegionStatistics({ region, state, edition, year, detail, on
         {detail === "gdpPerCapita" && <p><strong>GDP per capita, {selected}</strong> · {perResident != null
           ? "$" + number.format(Math.round(perResident)) + " per resident, using current-dollar GDP and the July population estimate."
           : "Unavailable for this year."}</p>}
-        <p>Sources · {region && <><a href={region.url} target="_blank" rel="noreferrer">{region.source}</a> · </>} <a href={data.census} target="_blank" rel="noreferrer">Census population estimates, Vintage 2025</a> · <a href={data.bea} target="_blank" rel="noreferrer">BEA county GDP, {data.beaRelease}</a></p>
+        <p>Sources · {region && <><a href={region.url} target="_blank" rel="noreferrer">{region.source}</a> · </>} {statewide && selected === 2020 ? <StatePopulationSources from={2019} to={2020} /> : <a href={data.census} target="_blank" rel="noreferrer">Census population estimates, Vintage 2025</a>} · <a href={data.bea} target="_blank" rel="noreferrer">BEA county GDP, {data.beaRelease}</a></p>
         {!listItem && <p>You can ask {region && "“Which counties are included?” or "}“What about {selected === data.years[0] ? selected + 1 : selected! - 1}?”</p>}
         {edition && <p><Link onClick={onNavigate} to={county ? "/" + county.state.slug + "/" + county.slug + "/data" : "/" + statewide!.slug}>Open {county ? county.displayName + " data" : "the " + statewide!.name + " edition"}</Link></p>}
       </>}
@@ -83,6 +91,18 @@ export function FetchRegionStatistics({ region, state, edition, year, detail, on
 export function FetchComparisonOverview({places, year}: {places: (CountySite | StateSite)[]; year?: string}) {
   const {data, failed, retry} = useStatistics();
   const [limit, setLimit] = useState(8);
+  if (year && Number(year) < 2020 && places.some(p => !("fips" in p))) {
+    const y = Number(year);
+    return <section data-fetch-year={y} aria-label={places.length === 1 ? "Place overview" : "Comparison overview"}>
+      <h4>Population · July 1, {y}</h4>
+      {places.slice(0, limit).map(p => {
+        const count = "fips" in p ? undefined : stateData[p.name].population[y];
+        return <p key={p.slug + ("fips" in p ? p.fips : "")}><strong>{"fips" in p ? p.displayName + ", " + p.state.abbr : p.name}</strong> · {count == null ? "Population unavailable" : number.format(count) + " residents"}</p>;
+      })}
+      {places.length > limit && <button onClick={() => setLimit(n => n + 20)}>Show more places ({places.length - limit} remaining)</button>}
+      <p>GDP for {y} is unavailable in this snapshot.</p><StatePopulationSources from={y} />
+    </section>;
+  }
   if (failed) return <p>Fetch couldn’t load these figures. <button onClick={retry}>Try again</button></p>;
   if (!data) return <p>Loading statistics…</p>;
   const selected = year ? Number(year) : data.years.at(-1)!;

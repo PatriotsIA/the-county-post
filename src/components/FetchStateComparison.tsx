@@ -6,7 +6,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { statewideCrime } from "../lib/county-crime";
 import { stateGDP, useStatistics } from "../lib/fetch-statistics-snapshot";
-import { stateData, populationSource } from "../lib/fetch-state-data";
+import { StatePopulationSources } from "./StatePopulationSources";
+import { stateData, populationCoverage, populationHistoryPath, populationYears } from "../lib/fetch-state-data";
 import { states } from "../data/states";
 import { getCountiesForState } from "../data/counties";
 import { isSingleStateAnswer, oneStateFigure, stateMeasures, type Comparison, type StateMeasure } from "../lib/fetch-state-comparison";
@@ -90,13 +91,13 @@ export function FetchStateComparison({
                   : m.key === "counties"
                     ? "Current site directory"
                     : "2020–2024 survey estimate";
-              let citation = {url: populationSource, name: "Census population estimates · Vintage 2025"};
+              let citation: {url: string; name: string} | undefined;
               if (gdp) citation = {url: snapshot.data!.bea, name: "BEA GDP · " + snapshot.data!.beaRelease};
               else if (crimeSource) citation = crimeSource;
               else if ("table" in m) citation = {url: "https://data.census.gov/table/ACSDT5Y2024." + m.table, name: "Census survey table " + m.table};
               else if (m.key === "counties") citation = {url: "/states", name: "County Post directory"};
               const source = <>
-                <a href={citation.url} target="_blank" rel="noreferrer">{citation.name}</a>
+                {citation ? <a href={citation.url} target="_blank" rel="noreferrer">{citation.name}</a> : <StatePopulationSources from={year} />}
                 {m.key === "gdpPerCapita" && <> · <a href={snapshot.data!.census} target="_blank" rel="noreferrer">Census population estimates</a></>}
               </>;
               if (showSources) return (
@@ -149,7 +150,7 @@ export function FetchStateComparison({
                     <p>
                       No figure for the requested year.{" "}
                       {crime ? "The statewide crime release covers 2025." : gdp ? `The GDP series covers ${snapshot.data!.years[0]} through ${latest}.` : m.key === "population"
-                        ? "Choose a year from 2020 through 2025."
+                        ? populationCoverage
                         : m.key === "counties"
                           ? "Directory counts cover the current edition."
                           : "This survey covers 2020–2024."}
@@ -185,6 +186,8 @@ export function FetchStateComparison({
                   )}
                   {large && <details open={query.sort ? true : undefined}><summary>Figures for all {places.length} {places.some(s => s.abbr === "DC") ? "editions" : "states"}</summary>{rows}</details>}
                   {source}
+                  {single && m.key === "population" && year < 2020 && figures.length > 0 &&
+                    <p><Link to={populationHistoryPath(places[0].slug, year)} onClick={onNavigate}>Open {places[0].name} population history</Link></p>}
                   {"table" in m && <small>± shows the survey’s margin of error.</small>}
                 </section>
               );
@@ -193,7 +196,7 @@ export function FetchStateComparison({
       {!query.changeUnit && !showSources && metrics.includes("population") &&
         years.length >= 2 &&
         places.length > 0 &&
-        years.every((y) => y >= 2020 && y <= 2025) && (
+        years.every((y) => populationYears.includes(y)) && (
           <section className="fetch-measure">
             <h4>
               Population change, {Math.min(...years)}–{Math.max(...years)}
@@ -202,6 +205,7 @@ export function FetchStateComparison({
               const row = stateData[s.name].population;
               const start = row[Math.min(...years)],
                 end = row[Math.max(...years)];
+              if (start === undefined || end === undefined) return <p key={s.slug}>{s.name} · Incomplete population figures for this period.</p>;
               const delta = end - start;
               return (
                 <p key={s.slug}>
@@ -288,10 +292,10 @@ export function FetchStateComparison({
             value={years.length === 1 ? years[0] : years.length ? "" : 2025}
             onChange={(event) => update({ ...query, changeUnit: undefined, changeBasis: undefined, years: [Number(event.target.value)] })}
           >
-            {(years.length > 1 || years.some((y) => y < 2020 || y > 2025)) && (
+            {(years.length > 1 || years.some(y => !populationYears.includes(y))) && (
               <option value={years.length === 1 ? years[0] : ""}>{years.join(", ")}</option>
             )}
-            {[2025, 2024, 2023, 2022, 2021, 2020].map((y) => (
+            {populationYears.map((y) => (
               <option key={y}>{y}</option>
             ))}
           </select>

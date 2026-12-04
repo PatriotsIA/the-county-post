@@ -1206,7 +1206,7 @@ export default function FetchGuide({
     }
     if (previousStates && (scopedReply || previousStates.metrics.length === 1) && /^(?:(?:what|how) about|just|only) /i.test(question) && formalCountyReference(question)) {
       const metric = scopedReply?.metric ?? previousStates.metrics[0];
-      const requestedYear = question.match(/\b(?:19|20)\d{2}\b/g);
+      const requestedYear = question.match(/\b(?:1[789]|20)\d{2}\b/g);
       if (scopedReply || oneStateFigure(previousStates) || requestedYear?.length === 1) {
         const measure = stateMeasures.find(m => m.key === metric)!;
         const year = scopedReply?.year || activeYear || (previousStates.surveyPeriod || "table" in measure ? "2024"

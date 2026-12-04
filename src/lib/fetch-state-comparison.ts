@@ -95,7 +95,7 @@ function stateMentions(text: string) {
       if (name !== name.toUpperCase() && ambiguous.has(name.toLowerCase())) return [];
       if (!before.trim() && /^(?:hi|oh|ok)$/i.test(name) && /^[,! ]+\s*(?:what|how|could|can|please|show|tell|give)\b/i.test(after)) return [];
       if (/^me$/i.test(name) && /\b(?:show|tell|give|find|get)\s+$/i.test(before)) return [];
-      if (/^in$/i.test(name) && !/\b(?:in|of|for|compare|with|versus|and|from|to)\s+$/i.test(before) && (followingState.test(after) || /^\s+(?:the\b|(?:19|20)\d{2}\b)/i.test(after))) return [];
+      if (/^in$/i.test(name) && !/\b(?:in|of|for|compare|with|versus|and|from|to)\s+$/i.test(before) && (followingState.test(after) || /^\s+(?:the\b|(?:1[789]|20)\d{2}\b)/i.test(after))) return [];
       if (/^or$/i.test(name) && followingState.test(after) && !/\b(?:compare|in|and|with|versus|vs)\s*$/i.test(before)) return [];
     }
     const state = getExactSearchState(name);
@@ -110,12 +110,12 @@ export function namedStates(text: string) {
 const unsupportedMeasure = /\b(unemployment|inflation|poverty|homeownership|broadband|uninsured|disability|school enrollment|commute|vacancy|labor force|traffic deaths|tax(?:es)?|voter turnout|(?:average|mean) (?:\w+ ){0,2}(?:rent|income|age|prices?|value)|household size|cost of living|land area|density|weather)\b/i;
 const stateAddition = /^(?:please )?(?:add|include|and|also compare|(?:how (?:does|did|do) (?:it|that|this|they|those) compare|compare (?:it|that|this|them)) (?:to|with|against)|(?:compared? (?:to|with)|versus|vs\.?))\s+/i;
 export function addedStates(text: string) {
-  const rest = text.replace(stateAddition, "").replace(/(?:\s+(?:in|for) (?:19|20)\d{2})?[.!?]*$/, "");
+  const rest = text.replace(stateAddition, "").replace(/(?:\s+(?:in|for) (?:1[789]|20)\d{2})?[.!?]*$/, "");
   return stateAddition.test(text) && (getExactSearchState(rest) || explicitStateList(rest));
 }
 function stateOnlyReply(text: string) {
   return getExactSearchState(text.replace(/^(?:(?:what|how) about|just|only|now|and|in|for)\s+/i, "")
-    .replace(/\s+(?:in |for )?(?:19|20)\d{2}(?=[?.!]*$)/i, "")
+    .replace(/\s+(?:in |for )?(?:1[789]|20)\d{2}(?=[?.!]*$)/i, "")
     .replace(/\s+(?:instead|only|please)(?=[?.!]*$)/i, "").replace(/[.?!]+$/, ""));
 }
 
@@ -136,7 +136,7 @@ function plainFigureSubject(subject: string) {
     rest = rest.replace(m.key === "income" ? /household income|incomes?|earn/gi : m.pattern, " ");
   }
   rest = rest.replace(unsupportedMeasure, " ");
-  return !rest.replace(/\b(?:what|s|is|are|was|were|does|do|has|have|how|many|much|can|could|you|please|show|tell|give|me|the|a|an|its|of|from|for|in|at|on|as|and|about|here|my|this|state|statewide|people|there|live|median|monthly|gross|average|violent|property|rates?|statistics|latest|current|total|per|capita|person|population|percentage|percent|level|levels|access|between|to|through|(?:19|20)\d{2})\b|[\s?!,.’'–—-]/gi, "");
+  return !rest.replace(/\b(?:what|s|is|are|was|were|does|do|has|have|how|many|much|can|could|you|please|show|tell|give|me|the|a|an|its|of|from|for|in|at|on|as|and|about|here|my|this|state|statewide|people|there|live|median|monthly|gross|average|violent|property|rates?|statistics|latest|current|total|per|capita|person|population|percentage|percent|level|levels|access|between|to|through|(?:1[789]|20)\d{2})\b|[\s?!,.’'–—-]/gi, "");
 }
 
 function requestedMetrics(text: string): StateMeasure[] {
@@ -169,7 +169,7 @@ function stateMeasureLimitation(text: string, metrics: StateMeasure[]) {
 // Only inherit a reporting year when the reader explicitly continues the conversation
 // and the remainder is a whole place. Other desks can still answer their own questions.
 export function scopedMeasureReply(text: string) {
-  const reply = /^(?:what|how) about (.+?)(?: (?:in|for) ((?:19|20)\d{2}))?[?!.]*$/i.exec(text);
+  const reply = /^(?:what|how) about (.+?)(?: (?:in|for) ((?:1[789]|20)\d{2}))?[?!.]*$/i.exec(text);
   if (!reply) return;
   const metricFirst = /^(.+?) (?:in|of|for) (.+)$/i.exec(reply[1]);
   const placeFirst = !metricFirst && /^(.+?)[’']s (.+)$/i.exec(reply[1]);
@@ -185,7 +185,7 @@ export function isSingleStateAnswer(query: Comparison) {
 }
 
 function replacementStateList(text: string) {
-  const list = /^(?:(?:what|how) about|(?:show (?:me )?)?(?:just|only)|narrow (?:it|that|them|the list) (?:down )?to) (.+?)(?:\s+(?:in|for) (?:19|20)\d{2})?[?.!]*$/i.exec(text)?.[1];
+  const list = /^(?:(?:what|how) about|(?:show (?:me )?)?(?:just|only)|narrow (?:it|that|them|the list) (?:down )?to) (.+?)(?:\s+(?:in|for) (?:1[789]|20)\d{2})?[?.!]*$/i.exec(text)?.[1];
   if (!list) return false;
   const [match] = list.matchAll(stateList);
   return match?.[0] === list && namedStates(list).length > 1;
@@ -197,11 +197,11 @@ export function oneStateFigure(query: Comparison) {
 }
 
 function changePeriod(text: string, previous: number[] = []) {
-  const requested = (text.match(/\b(?:19|20)\d{2}\b/g) || []).map(Number);
+  const requested = (text.match(/\b(?:1[789]|20)\d{2}\b/g) || []).map(Number);
   const years = requested.length ? requested : previous;
   if (years.length !== 1) return years.length ? [...years].sort((a, b) => a - b) : [2020, 2025];
   const [year] = years;
-  return /\b(?:since|from) (?:19|20)\d{2}\b/i.test(text) ? [year, 2025] : [year - 1, year];
+  return /\b(?:since|from) (?:1[789]|20)\d{2}\b/i.test(text) ? [year, 2025] : [year - 1, year];
 }
 
 // An annual rate summarizes the endpoints. A year-by-year request asks for the observations in between.
@@ -270,7 +270,7 @@ function stateChangeIntent(text: string, prior?: Comparison, edition?: StateSite
     const measure = /^(?:(?:what|how) about |show (?:me )?)?(?:(?:gdp )?per (capita|person|resident)|(total gdp))(?: instead)?[?!.,]*$/i.exec(text);
     if (measure) return {...prior, metrics: [measure[1] ? "gdpPerCapita" : "gdp"], guidance: undefined};
   }
-  const periodReply = prior?.changeUnit && /^(?:(?:what|how) about |and )?(?:(?:from|between|in|since|for) )?(?:19|20)\d{2}(?:\s*(?:[-–—]|to|through|and)\s*(?:19|20)\d{2})?(?: instead)?[?.!]*$/i.test(text);
+  const periodReply = prior?.changeUnit && /^(?:(?:what|how) about |and )?(?:(?:from|between|in|since|for) )?(?:1[789]|20)\d{2}(?:\s*(?:[-–—]|to|through|and)\s*(?:1[789]|20)\d{2})?(?: instead)?[?.!]*$/i.test(text);
   if (periodReply) return {...prior, years: changePeriod(text), guidance: undefined};
   const adjusted = /\b(?:real|inflation[- ]adjusted|adjusted for inflation|after inflation|constant[- ]dollars?|chained(?:[- ]dollars?)?)\b/i;
   if (prior?.changeUnit && gdpContext && /^(?:(?:what|how) about |(?:can you )?adjust (?:it |that )?for )?(?:real gdp|inflation|after inflation|adjusted for inflation|inflation[- ]adjusted)(?: instead)?[?.!]*$/i.test(text))
@@ -295,8 +295,8 @@ function stateChangeIntent(text: string, prior?: Comparison, edition?: StateSite
   // Remove only whole location lists and year expressions. Other words such
   // as “metro”, “county”, “jobs”, or “moved from” keep their original meaning.
   const wording = subject.replace(national, " ")
-    .replace(/\b(?:(?:between|from|in)\s+)?(?:19|20)\d{2}\s*(?:[-–—]|to|through|and)\s*(?:19|20)\d{2}\b/gi, " ")
-    .replace(/\b(?:in|since|from|for) (?:19|20)\d{2}\b|\bthat year\b/gi, " ")
+    .replace(/\b(?:(?:between|from|in)\s+)?(?:1[789]|20)\d{2}\s*(?:[-–—]|to|through|and)\s*(?:1[789]|20)\d{2}\b/gi, " ")
+    .replace(/\b(?:in|since|from|for) (?:1[789]|20)\d{2}\b|\bthat year\b/gi, " ")
     .replace(/\b(?:(?:of|among|between|in)\s+)?PLACE\b(?:\s*(?:,\s*(?:and |or )?|and |or |versus |vs\.? |&)PLACE\b)*/g, " ")
     .replace(/[,.?!:]+/g, " ").trim().replace(/\s+/g, " ").toLowerCase();
   const action = wording.replace(/^(?:which|what|whose|who)\b(?: of (?:them|these states|those states)| (?:state(?:['’]s)?|one))?\s*/, "");
@@ -408,7 +408,7 @@ export function nationalStateRanking(text: string, prior?: Comparison) {
   if (!/\b(?:which|what) (?:U\.?S\.? )?state (?:has|had|is|was) (?:the )?(?:highest|lowest|largest|smallest|most|fewest|cheapest)\b/i.test(text)) return false;
   if (namedStates(text).length || (!countyCountQuestion.test(text) && /\b(?:county|counties|city|cities)\b/i.test(text))) return false;
   if (!stateMeasures.some(m => m.pattern.test(text)) && !/\bcrime\b/i.test(text)) return false;
-  const subject = text.replace(nationalScope, "").replace(/\b(?:in|for|of) (?:19|20)\d{2}\b/gi, "");
+  const subject = text.replace(nationalScope, "").replace(/\b(?:in|for|of) (?:1[789]|20)\d{2}\b/gi, "");
   if (/\b(?:in|among|within|across|of|between)\b/i.test(subject)) return false;
   return nationalScope.test(text) || (prior?.places.length ?? 0) < 2;
 }
@@ -455,7 +455,7 @@ export function comparisonQuestion(
   if (named.length === 1 && !stateFigureSubject(text) && explicitCounty(text)) return;
   if (!named.length && (edition || prior) && !refersToEdition && requestedPlace(text)) return;
   const metrics = requestedMetrics(text);
-  let years = [...new Set((text.match(/\b(?:19|20)\d{2}\b/g) || []).map(Number))];
+  let years = [...new Set((text.match(/\b(?:1[789]|20)\d{2}\b/g) || []).map(Number))];
   const growth =
     /growth|grew|grown|change(?:d)? (?:in population|since|from)|population change/i.test(text) &&
     metrics.includes("population");
