@@ -15,6 +15,8 @@ Open a loopback development URL such as `http://127.0.0.1:5180/texas/potter` and
 
 Fetch runs entirely through browser-side routing and the site’s public data clients. Opening the guide loads its Census place index. Readers can give a city and state, choose between places with the same name, or narrow a multi-county answer. Free-text discovery searches the edition’s feeds, site catalog, and published county Atlas. Live answers use the configured County Post services.
 
+For a workstation check, run `npm run test:fetch-local`. It runs the release scenarios in one headless Chromium worker and shuts down its own test server on completion or Ctrl+C. Preview pushes run the full Chromium, Firefox and mobile WebKit suite on the Ubuntu GitHub Actions runner. Use that runner for WebKit on this workstation, where the temporary WebKit build produced renderer core dumps.
+
 ## Environment
 
 Copy `.env.example` to `.env` for local development only. Do not commit `.env`; it is ignored by git.

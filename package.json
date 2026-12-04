@@ -10,6 +10,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test:fetch-geography": "FETCH_GEOGRAPHY_TEST=true playwright test",
+    "test:fetch-local": "FETCH_RELEASE_TEST=true playwright test --project=chromium --workers=1",
     "test:fetch-release": "FETCH_RELEASE_TEST=true playwright test",
     "test:e2e": "playwright test",
     "seo:sitemap": "vite build --ssr scripts/seo/generate-sitemaps.ts --outDir .seo-build --emptyOutDir --logLevel warn && node .seo-build/generate-sitemaps.js",
