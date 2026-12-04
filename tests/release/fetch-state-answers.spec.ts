@@ -729,7 +729,7 @@ test("partial annual series can establish an exception while a missing interval 
   await expect(answer.locator("dd strong")).toHaveText("No");
   await expect(answer).toContainText("Rose in 2021 and 2025.");
   await expect(answer).toContainText("Stayed the same in 2024.");
-  await expect(answer).toContainText("Comparable figures for 3 of 5 yearly changes.");
+  await expect(answer).toContainText("Comparable figures for 3 of 5 yearly changes. Missing comparisons for 2022–2023.");
   await ask("Did it ever fall?");
   await expect(answer.locator("dd strong")).toHaveText("Unknown");
   await ask("Did it ever rise?");
@@ -738,7 +738,9 @@ test("partial annual series can establish an exception while a missing interval 
   await expect(answer.locator("dd strong")).toHaveText("No");
   await ask("What about 2021 to 2023?");
   await expect(answer.locator("dd strong")).toHaveText("Unknown");
-  await expect(answer).toContainText("Comparable figures for 0 of 2 yearly changes.");
+  await expect(answer).toContainText("Comparable figures for 0 of 2 yearly changes. Missing comparisons for 2022–2023.");
+  await ask("What about 2015 to 2027?");
+  await expect(answer).toContainText("Missing comparisons for 2016–2020, 2022–2023, and 2026–2027.");
 });
 
 test("a saved per-capita direction check keeps its period and admits a new geography", async ({page,context}) => {
