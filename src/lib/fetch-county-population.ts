@@ -1,18 +1,23 @@
 import type { CountySite } from "../data/counties";
 import type { ContentResult } from "./fetch-content";
-import { availablePopulationYears, countyBoundaryNote, countyPopulation, countyPopulationPath, countyPopulationSource, firstPopulationYear, populationHistoryId } from "./county-population-history";
+import { availablePopulationYears, countyBoundaryNote, countyPopulation, countyPopulationPath, countyPopulationSource, firstPopulationYear, populationHistoryId, populationWindow } from "./county-population-history";
 
 export async function historicalCountyAnswer(county: CountySite, question: string, signal: AbortSignal): Promise<ContentResult> {
   const series = await countyPopulation(county.fips);
   signal.throwIfAborted();
   const available = availablePopulationYears(series);
-  const requested = [...new Set((question.match(/\b(?:1[789]|20)\d{2}\b/g) ?? []).map(Number))].sort((a,b) => a-b);
+  const window = populationWindow(question);
+  const requested = window ? [window.start, window.end] :
+    [...new Set((question.match(/\b(?:1[789]|20)\d{2}\b/g) ?? []).map(Number))].sort((a,b) => a-b);
   const latest = available.at(-1);
   if (requested.length === 1 && /\bsince\b/i.test(question) && latest && latest > requested[0]) requested.push(latest);
-  const annual = /\b(?:each|every|any) year|year (?:by|after) year|yearly|annually/i.test(question);
+  const annual = !!window || /\b(?:each|every|any) year|year (?:by|after) year|yearly|annually/i.test(question);
   const yearlyDirection = /\b(?:did|has|have)\b/i.test(question) && /\b(?:grow|grew|rise|rose|gain|increase|decline|fall|fell|drop|lose|shrink|decrease)(?:n|d|ed)?\b/i.test(question);
-  const years = annual && requested.length === 2 ? [...new Set([requested[0], ...available.filter(y => y > requested[0] && y < requested[1]), requested[1]])]
-    : requested.length ? requested : available.filter(y => y === available[0] || y === latest || y % 10 === 0);
+  let years = requested.length ? requested : available.filter(y => y === available[0] || y === latest || y % 10 === 0);
+  if (annual && requested.length === 2) {
+    const [from, to] = requested;
+    years = Array.from({length: to - from + 1}, (_, i) => from + i);
+  }
   const sources = new Map<string, string>();
   const lines = years.map(year => {
     const count = series[year - firstPopulationYear];

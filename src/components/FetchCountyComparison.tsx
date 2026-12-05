@@ -27,6 +27,22 @@ import type { FetchOutcome } from "../lib/fetch-content";
 
 type Measure = (typeof countyMeasures)[number];
 
+function AnnualPopulation({places, series, from, to, expandable = false}: {
+  places: ComparisonPlace[]; series: (CountySeries | null | undefined)[]; from: number; to: number; expandable?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const table = (!expandable || open) && <div className="county-history-scroll"><table className="county-history-table">
+    <caption>July 1 population estimates, {from}–{to}</caption>
+    <thead><tr><th scope="col">Year</th>{places.map(place => <th key={placeKey(place)} scope="col">{label(place)}</th>)}</tr></thead>
+    <tbody>{Array.from({length: to - from + 1}, (_, i) => {
+      const year = String(from + i);
+      return <tr key={year}><th scope="row">{year}</th>{series.map((record, j) =>
+        <td key={placeKey(places[j])}>{record?.figure(year).value?.toLocaleString("en-US") ?? "Unavailable"}</td>)}</tr>;
+    })}</tbody>
+  </table></div>;
+  return expandable ? <details onToggle={e => setOpen(e.currentTarget.open)}><summary>See annual population estimates</summary>{table}</details> : table;
+}
+
 function difference(
   a: CountyFigure,
   b: CountyFigure,
@@ -204,7 +220,7 @@ function CountyFigures({
     r.kind === rows[0]?.kind && (r.coverage === undefined || r.coverage >= 100));
   const canOrder = comparable || !!trend?.ranking;
   const entries = places.map((place, i) => ({
-    place, row: rows[i], line: trend?.lines[i], loading: series[i] === undefined, hasFigure: rows[i]?.value !== undefined || trend?.start[i]?.value !== undefined,
+    place, series: series[i], row: rows[i], line: trend?.lines[i], loading: series[i] === undefined, hasFigure: rows[i]?.value !== undefined || trend?.start[i]?.value !== undefined,
     value: trend ? trend.ranking?.changes[i] : rows[i]?.value,
   }));
   const descending = query.sort === "high";
@@ -221,6 +237,9 @@ function CountyFigures({
     }
   }
   const periods = trend ? [...new Set([trend.from, trend.to].filter(Boolean))] : year ? [year] : [];
+  const annualPopulation = ready && query.trend?.annual && measure.key === "population" && trend?.from && trend.to &&
+    /^\d{4}$/.test(trend.from) && /^\d{4}$/.test(trend.to) && Number(trend.to) - Number(trend.from) < 100
+    ? {from: Number(trend.from), to: Number(trend.to)} : undefined;
   const displayed = canOrder && query.sort ? ordered : entries;
   const showSources = topic === "sources";
   useEffect(() => {
@@ -254,6 +273,7 @@ function CountyFigures({
       {trend && ready && (
         <>
           <p>{trend.from && trend.to && trend.from !== trend.to && trend.from + " to " + trend.to + " · "}{trend.summary}</p>
+          {annualPopulation && places.length <= 4 && <AnnualPopulation places={places} series={series} {...annualPopulation} />}
           {measure.key === "population" && <p>{countyBoundaryNote}</p>}
           {trend.hasMargin && <p>These changes use survey estimates and carry sampling uncertainty.</p>}
           {trend.start.some(row => row?.kind === "currency") && <button onClick={() => setTrendAmount(!query.trend?.amount)}>
@@ -293,7 +313,7 @@ function CountyFigures({
           Try again
         </button>
       )}
-      {displayed.map(({place: c, row, line, value, hasFigure, loading}) => {
+      {displayed.map(({place: c, series: record, row, line, value, hasFigure, loading}) => {
         const atExtreme = (limit?: number) => canOrder && value !== undefined && limit !== undefined &&
           (trend ? Math.abs(value - limit) < 1e-8 : value === limit);
         const countyHistory = measure.key === "population" && "fips" in c;
@@ -315,6 +335,7 @@ function CountyFigures({
                 "Checking the published figures…"
               ))}
             </p>
+            {annualPopulation && places.length > 4 && <AnnualPopulation places={[c]} series={[record]} {...annualPopulation} expandable />}
             {(topic === "margin" || topic === "reliability") && row?.value !== undefined && row.kind && row.margin !== undefined && (
               <p>Range using the published margin: {formatAtlasValue(row.value - row.margin, row.kind, row.unit)} to {formatAtlasValue(row.value + row.margin, row.kind, row.unit)}.</p>
             )}

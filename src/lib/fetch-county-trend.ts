@@ -47,7 +47,9 @@ export function countyTrend(places: ComparisonPlace[], series: (CountySeries | n
       : change.toLocaleString("en-US", {maximumFractionDigits: 2, signDisplay: "exceptZero"}) + unit;
     if (start[i]?.value === undefined || end[i]?.value === undefined)
       return [describe(start[i], from), describe(end[i], to)].join(" · ");
-    return [describe(start[i], from) + " to " + describe(end[i], to), signed].filter(Boolean).join(" · ");
+    const residents = requested.annual && start[i]?.basis?.startsWith("Census July resident estimate|")
+      ? (end[i]!.value! - start[i]!.value!).toLocaleString("en-US", {signDisplay: "exceptZero"}) + " residents" : undefined;
+    return [describe(start[i], from) + " to " + describe(end[i], to), residents, signed].filter(Boolean).join(" · ");
   });
   const hasMargin = [...start, ...end].some(r => r?.margin !== undefined);
   const anyValue = [...start, ...end].some(r => r?.value !== undefined);
