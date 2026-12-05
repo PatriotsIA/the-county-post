@@ -1,3 +1,4 @@
+import { populationWindow } from "./county-population-history";
 import { relatedSurveyMeasure } from "./fetch-survey-measures";
 import { articleTimestamp } from "./fetch-articles";
 import { fetchGuideAtlasDomain, fetchGuideAtlasOverview } from "./fetch-atlas";
@@ -434,7 +435,7 @@ export async function lookupContent(
   const published = publishedMeasureQuestion(question);
   const explicit = request.atlasChoice || (published ? {domain:published.domain, metric:undefined} : atlasTopic(question));
   if (!published && explicit?.metric === "population" &&
-      /\b(?:(?:1[789]|20)\d{2}|historical|history|over time|since)\b/i.test(question) &&
+      (populationWindow(question) || /\b(?:(?:1[789]|20)\d{2}|historical|history|over time|since)\b/i.test(question)) &&
       !/\b(?:decennial|april|census count|survey|ACS)\b/i.test(question)) {
     return (await import("./fetch-county-population")).historicalCountyAnswer(county, question, signal);
   }

@@ -1486,17 +1486,6 @@ export default function FetchGuide({
       setView({ mode: "browse" });
       return;
     }
-    if (view.mode === "place" && view.matches.length && !localIntent(question)) {
-      const candidate = view.matches.filter((c) => namesCounty(question, c));
-      if (candidate.length === 1) {
-        selectTask(view.task, candidate[0]);
-        return;
-      }
-      if (candidate.length || getExactSearchState(question)) {
-        resolvePlace(question, view.task, view.matches, getStateBySlug(pickerState) || state);
-        return;
-      }
-    }
     const cityScope = county?.state || state;
     const namedStatesOnly = explicitStateList(question);
     const explicitCounty = formalCountyReference(question);
@@ -1531,6 +1520,17 @@ export default function FetchGuide({
         ? view.regionalSource : undefined;
       setView({ mode: "compareCounties", query: countyComparison, regionalSource: retainedRegion, topic: asksForCause(question) ? "cause" : undefined });
       return;
+    }
+    if (view.mode === "place" && view.matches.length && !localIntent(question)) {
+      const candidate = view.matches.filter((c) => namesCounty(question, c));
+      if (candidate.length === 1) {
+        selectTask(view.task, candidate[0]);
+        return;
+      }
+      if (candidate.length || getExactSearchState(question)) {
+        resolvePlace(question, view.task, view.matches, getStateBySlug(pickerState) || state);
+        return;
+      }
     }
     const stateContext = view.mode === "editionStatistics" && view.state && !view.county ? view.state : county
       ? /\b(?:my|our|this) state\b/i.test(question)

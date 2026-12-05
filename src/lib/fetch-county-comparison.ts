@@ -1,5 +1,5 @@
 import { archivedGDPMetric, countyGDPRelease } from "./county-gdp-history";
-import { availablePopulationYears, countyPopulation, countyPopulationSource, firstPopulationYear } from "./county-population-history";
+import { availablePopulationYears, countyPopulation, countyPopulationSource, firstPopulationYear, populationWindow } from "./county-population-history";
 import { asksForGDPPerPerson, meanCommute, rentBurden, surveyMeasures, relatedSurveyMeasure, perPersonGDP, perPersonGDPMessage } from "./fetch-survey-measures";
 import { acceptsComparisonOffer, asksForLowerFigure, comparisonRank, trendReply, placeCorrection, removalName } from "./fetch-comparison-followup";
 import { stateData, populationSourceFor, populationPrecision } from "./fetch-state-data";
@@ -114,7 +114,7 @@ export type CountyComparison = {
   criteria?: { measure: Measure; direction?: "lower" | "higher" }[];
   measure?: Measure;
   year?: string;
-  trend?: { from?: string; to?: string; direction?: "increase" | "decline"; amount?: boolean; least?: boolean };
+  trend?: { annual?: boolean; from?: string; to?: string; direction?: "increase" | "decline"; amount?: boolean; least?: boolean };
   rank?: "low" | "high";
   sort?: "low" | "high";
   guidance?: string;
@@ -600,10 +600,15 @@ export function countyComparisonQuestion(
     }
   }
   const periodYears = (question: string) => question.replace(/chained 2017 (?:U\.S\. )?dollars/gi, "").match(/\b(?:1[789]|20)\d{2}\b/g);
+  const population = (requested.length ? requested[0] : prior?.measure)?.key === "population";
+  const window = population ? populationWindow(text) : undefined;
+  const placeQuestion = window ? text.replace(window.phrase, " ").trim() : text;
   const questionYears = periodYears(text);
-  const years = [...new Set(questionYears || periodYears(subject) || [])];
-  const followTrend = !!prior?.measure && !prior.criteria && trendReply(text);
-  const trend = changeQuestion.test(subject) || followTrend || (!!carried && /\bsince (?:1[789]|20)\d{2}\b/i.test(subject));
+  const years = window ? [...new Set([String(window.start), String(window.end)])]
+    : [...new Set(questionYears || periodYears(subject) || [])];
+  const windowReply = window && /^(?:(?:what|how) about|and|compare them|show me)?[?.! ]*$/i.test(placeQuestion);
+  const followTrend = !!prior?.measure && !prior.criteria && (windowReply || trendReply(placeQuestion));
+  const trend = (window && years.length > 1) || changeQuestion.test(subject) || followTrend || (!!carried && /\bsince (?:1[789]|20)\d{2}\b/i.test(subject));
   const add = prior && text.match(/^(?:please )?(?:add|include|also compare|and)\s+(.+?)[?!.]*$/i);
   let added: CountySlot[] | undefined;
   if (add) {
@@ -619,7 +624,7 @@ export function countyComparisonQuestion(
   const hasCounty = countyJurisdictionWord.test(text) || (text.match(cityJurisdictions)?.length || 0) >= 2;
   const shorthand = (!!alternative || requested.length > 0) && (asksRelative.test(text) || /\ball in\b/i.test(text));
   const totalPlaces = totalGDP && /\b(?:gdp|gross domestic product)\s+(?:of|for|in|across)\s+(.+)$/i.exec(text);
-  const listText = totalPlaces ? totalPlaces[1].replace(/\s+(?:in|for) (?:1[789]|20)\d{2}[?!. ]*$/i, "") : text;
+  const listText = totalPlaces ? totalPlaces[1].replace(/\s+(?:in|for) (?:1[789]|20)\d{2}[?!. ]*$/i, "") : placeQuestion;
   const potentialList =
     (hasCounty || totalGDP || asksComparison.test(text) || shorthand) &&
     (asksComparison.test(text) || requested.length || asksRelative.test(text))
@@ -640,7 +645,7 @@ export function countyComparisonQuestion(
         /\b(?:and|or|than|between|against)\b|[,;].*[,;]/i.test(text)) &&
       !/\baccording to\b/i.test(text) &&
       (hasCounty ||
-        ((potentialList.length >= 3 || shorthand) && potentialList.every((s) => s.county || s.candidates?.length))) &&
+        ((potentialList.length >= 3 || shorthand || window) && potentialList.every((s) => s.county || s.candidates?.length))) &&
       !countyCountQuestion.test(text)) ||
     (hasCounty &&
       (asksComparison.test(text) ||
@@ -746,6 +751,7 @@ export function countyComparisonQuestion(
       ? "decline" : /\b(?:gained|grew|grow(?:th|ing|n)?|increas(?:e|ed|ing)|rose|rising|going up)\b/i.test(subject)
         ? "increase" : previous?.direction;
     base.trend = {
+      annual: population && (!!window || (!sorted.length && previous?.annual)) || undefined,
       from: sorted[0] ?? previous?.from,
       to: sorted.length ? sorted[1] : previous?.to,
       direction,
